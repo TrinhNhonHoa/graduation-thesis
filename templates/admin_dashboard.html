@@ -68,20 +68,6 @@
 
         </span>
 
-        <a href="/" class="btn-ghost-sm" target="_blank" title="Mở trang chấm công Live Cam">
-
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-
-            <circle cx="12" cy="13" r="4"/>
-
-          </svg>
-
-          Mở Live Kiosk
-
-        </a>
-
         <a href="/api/admin/logout" class="btn-logout" id="btn-logout">
 
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -819,7 +805,7 @@
 
         </div>
 
-        <div class="toolbar-actions" style="display:flex;gap:.75rem;align-items:center;">
+        <div class="toolbar-actions" style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
 
           <select id="leave-status-filter" class="form-control" style="width:160px;">
 
@@ -834,6 +820,8 @@
           </select>
 
           <button class="btn-ghost-sm" id="btn-refresh-leaves">Làm Mới</button>
+
+          <button class="btn-primary" id="btn-open-admin-leave-modal" style="padding:.5rem .95rem;font-size:.85rem;">+ Đăng Ký Nghỉ Phép Đặc Biệt</button>
 
         </div>
 
@@ -1180,7 +1168,12 @@
           <h3 style="margin:0;font-size:1.15rem;font-weight:700;">💰 Bảng Tổng Hợp Ngày Công & Tính Lương Nhân Viên</h3>
           <p style="margin:4px 0 0;font-size:.82rem;color:var(--text-muted);">Tự động tổng hợp số ngày đi làm, số giờ làm (Check-in/Check-out), ngày nghỉ phép được duyệt và khấu trừ đi trễ</p>
         </div>
-        <div class="toolbar-actions" style="display:flex;gap:.75rem;align-items:center;">
+        <div class="toolbar-actions" style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:.45rem;background:var(--bg-elevated);padding:.35rem .65rem;border-radius:.5rem;border:1px solid var(--border);">
+            <label for="admin-late-penalty-input" style="font-size:.82rem;font-weight:600;color:#fbbf24;white-space:nowrap;">⚖️ Phạt đi trễ (đ/lần):</label>
+            <input type="number" id="admin-late-penalty-input" class="form-control" value="50000" min="0" step="10000" style="width:120px;padding:.35rem .5rem;font-size:.85rem;" />
+            <button type="button" class="btn-ghost-sm" id="btn-save-late-penalty" style="white-space:nowrap;">Lưu Mức Phạt</button>
+          </div>
           <label for="admin-payroll-month" style="font-size:.85rem;font-weight:600;">Tháng:</label>
           <input type="month" id="admin-payroll-month" class="form-control" style="width:165px;" />
           <button class="btn-primary" id="btn-load-admin-payroll">Tính Lương Tháng</button>
@@ -2049,11 +2042,155 @@
 
 
 
+  <!-- ════════════════════════════════════════════════════════════════
+
+       MODAL: QUẢN LÝ ĐĂNG KÝ NGHỈ PHÉP TRƯỜNG HỢP ĐẶC BIỆT
+
+       ════════════════════════════════════════════════════════════════ -->
+
+  <div class="modal-overlay hidden" id="admin-leave-modal">
+
+    <div class="modal-card modal-sm" style="max-width:540px;">
+
+      <div class="modal-header">
+
+        <h3>🛡️ Đăng Ký Nghỉ Phép Đặc Biệt Cho Nhân Viên</h3>
+
+        <button class="modal-close" id="btn-close-admin-leave-modal">&times;</button>
+
+      </div>
+
+
+
+      <form id="admin-leave-form" class="modal-body">
+
+        <div style="font-size:.82rem;line-height:1.5;margin-bottom:1rem;padding:.65rem .85rem;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);border-radius:.5rem;color:#fcd34d;">
+
+          Dành cho trường hợp đột xuất / bất khả kháng (ốm đau, hiếu hỷ, tai nạn, công tác gấp, bổ sung công...). <strong>Không bị giới hạn nộp trước 3 ngày và không yêu cầu quét FaceID.</strong>
+
+        </div>
+
+
+
+        <div class="form-group">
+
+          <label for="admin-leave-emp">Chọn Nhân Viên <span style="color:#ef4444;">*</span></label>
+
+          <select id="admin-leave-emp" class="form-control" required>
+
+            <option value="">-- Đang tải danh sách nhân viên... --</option>
+
+          </select>
+
+        </div>
+
+
+
+        <div class="form-group">
+
+          <label for="admin-leave-type">Loại Trường Hợp Đặc Biệt <span style="color:#ef4444;">*</span></label>
+
+          <select id="admin-leave-type" class="form-control" required>
+
+            <option value="Nghỉ ốm đột xuất">Nghỉ ốm đột xuất</option>
+
+            <option value="Việc gia đình khẩn cấp">Việc gia đình khẩn cấp</option>
+
+            <option value="Nghỉ cưới / Tang lễ (Hiếu hỷ)">Nghỉ cưới / Tang lễ (Hiếu hỷ)</option>
+
+            <option value="Nghỉ thai sản">Nghỉ thai sản</option>
+
+            <option value="Tai nạn / Bất khả kháng">Tai nạn / Bất khả kháng</option>
+
+            <option value="Công tác đột xuất">Công tác đột xuất</option>
+
+            <option value="Nghỉ phép năm (Bổ sung)">Nghỉ phép năm (Bổ sung)</option>
+
+            <option value="Nghỉ không lương">Nghỉ không lương</option>
+
+            <option value="Khác (Trường hợp đặc biệt)">Khác (Trường hợp đặc biệt)</option>
+
+          </select>
+
+        </div>
+
+
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
+
+          <div class="form-group">
+
+            <label for="admin-leave-start">Từ Ngày <span style="color:#ef4444;">*</span></label>
+
+            <input type="date" id="admin-leave-start" class="form-control" required />
+
+          </div>
+
+          <div class="form-group">
+
+            <label for="admin-leave-end">Đến Ngày <span style="color:#ef4444;">*</span></label>
+
+            <input type="date" id="admin-leave-end" class="form-control" required />
+
+          </div>
+
+        </div>
+
+        <div id="admin-leave-days-info" style="font-size:.8rem;color:#60a5fa;margin:-.35rem 0 .85rem;font-weight:600;">Tổng số ngày nghỉ: 1 ngày</div>
+
+
+
+        <div class="form-group">
+
+          <label for="admin-leave-reason">Lý Do Chi Tiết <span style="color:#ef4444;">*</span></label>
+
+          <textarea id="admin-leave-reason" class="form-control" rows="2" placeholder="VD: Nhân viên nhập viện cấp cứu, đã gọi điện báo trực tiếp cho quản lý..." required></textarea>
+
+        </div>
+
+
+
+        <div class="form-group">
+
+          <label for="admin-leave-note">Ghi Chú Xác Minh Của Quản Lý (Tùy chọn)</label>
+
+          <input type="text" id="admin-leave-note" class="form-control" placeholder="VD: Đã đối chiếu giấy xác nhận bệnh viện / tin nhắn Zalo..." />
+
+        </div>
+
+
+
+        <div class="form-group" style="display:flex;align-items:center;gap:.55rem;margin-top:.25rem;">
+
+          <input type="checkbox" id="admin-leave-auto-approve" checked style="width:16px;height:16px;cursor:pointer;" />
+
+          <label for="admin-leave-auto-approve" style="margin:0;cursor:pointer;font-size:.86rem;">Tự động phê duyệt ngay (cộng trực tiếp vào ngày công &amp; bảng lương)</label>
+
+        </div>
+
+
+
+        <div class="modal-footer" style="display:flex;gap:.75rem;justify-content:flex-end;">
+
+          <button type="button" class="btn-ghost" id="btn-cancel-admin-leave-modal">Hủy</button>
+
+          <button type="submit" class="btn-primary" id="btn-save-admin-leave">Lưu &amp; Đăng Ký</button>
+
+        </div>
+
+      </form>
+
+    </div>
+
+  </div>
+
+
+
   <div id="toast" class="toast hidden"></div>
 
 
 
-  <script src="/static/js/admin.js?v=2.8"></script>
+  <script src="/static/js/admin.js?v=3.0"></script>
 
 </body>
 

@@ -1403,6 +1403,82 @@ def api_admin_get_leave_requests():
     return jsonify({"requests": reqs, "count": len(reqs)})
 
 
+@app.route("/api/admin/leave-requests", methods=["POST"])
+@admin_required
+def api_admin_create_leave_request():
+    """
+    Quản lý đăng ký nghỉ phép trực tiếp cho nhân viên trong các trường hợp đặc biệt
+    (ốm đột xuất, hiếu hỷ, tai nạn, công tác đột xuất, bổ sung nghỉ phép...):
+      - Không bị ràng buộc nộp trước 3 ngày.
+      - Không yêu cầu quét khuôn mặt FaceID.
+      - Hỗ trợ tự động phê duyệt ngay để đồng bộ vào thống kê & bảng lương.
+    """
+    data = request.get_json(silent=True) or request.form
+    emp_id_raw = data.get("emp_id")
+    try:
+        emp_id = int(emp_id_raw)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Vui lòng chọn nhân viên hợp lệ."}), 400
+
+    emp = database.get_employee_by_id(emp_id)
+    if not emp:
+        return jsonify({"error": "Không tìm thấy nhân viên đã chọn."}), 404
+
+    leave_type = (data.get("leave_type") or "Nghỉ ốm đột xuất").strip()
+    leave_date = (data.get("leave_date") or "").strip()
+    end_leave_date = (data.get("end_leave_date") or leave_date).strip()
+    reason = (data.get("reason") or "").strip()
+    note = (data.get("note") or "").strip()
+    auto_approve_raw = data.get("auto_approve", True)
+    auto_approve = (
+        auto_approve_raw.lower() in ("true", "1", "yes", "on")
+        if isinstance(auto_approve_raw, str)
+        else bool(auto_approve_raw)
+    )
+
+    if not leave_date or not reason:
+        return jsonify({"error": "Vui lòng chọn ngày nghỉ và nhập lý do trường hợp đặc biệt."}), 400
+
+    try:
+        d_start = datetime.strptime(leave_date[:10], "%Y-%m-%d")
+        d_end = datetime.strptime(end_leave_date[:10], "%Y-%m-%d")
+    except ValueError:
+        return jsonify({"error": "Định dạng ngày nghỉ không hợp lệ (YYYY-MM-DD)."}), 400
+
+    if d_end < d_start:
+        return jsonify({"error": "Ngày kết thúc không được nhỏ hơn ngày bắt đầu."}), 400
+
+    days_count = (d_end - d_start).days + 1
+    new_id = database.add_admin_leave_request(
+        emp_id=emp["id"],
+        emp_code=emp["emp_code"],
+        emp_name=emp["name"],
+        leave_type=leave_type,
+        leave_date=leave_date[:10],
+        end_leave_date=end_leave_date[:10],
+        days_count=days_count,
+        reason=reason,
+        admin_id=session["admin_id"],
+        auto_approve=auto_approve,
+        note=note,
+    )
+    status_text = "và tự động phê duyệt" if auto_approve else "(trạng thái Chờ duyệt)"
+    return jsonify({
+        "success": True,
+        "request_id": new_id,
+        "message": f"Đã đăng ký {leave_type} ({days_count} ngày) cho {emp['name']} {status_text}.",
+    })
+
+
+@app.route("/api/admin/leave-requests/<int:request_id>", methods=["DELETE"])
+@admin_required
+def api_admin_delete_leave_request(request_id):
+    deleted = database.delete_leave_request(request_id)
+    if not deleted:
+        return jsonify({"error": "Không tìm thấy đơn nghỉ phép cần xóa."}), 404
+    return jsonify({"success": True, "message": "Đã xóa đơn nghỉ phép."})
+
+
 @app.route("/api/admin/leave-requests/<int:request_id>/review", methods=["POST"])
 @admin_required
 def api_review_leave_request(request_id):
@@ -1434,7 +1510,39 @@ def api_admin_get_login_logs():
 def api_admin_get_payroll():
     month_str = request.args.get("month", datetime.now().strftime("%Y-%m")).strip()
     payroll_list = database.calculate_payroll(month_str=month_str)
-    return jsonify({"payroll": payroll_list, "month": month_str, "count": len(payroll_list)})
+    return jsonify({
+        "payroll": payroll_list,
+        "month": month_str,
+        "count": len(payroll_list),
+        "late_penalty_vnd": database.get_late_penalty_vnd(),
+    })
+
+
+@app.route("/api/admin/settings/payroll", methods=["GET", "POST"])
+@admin_required
+def api_admin_payroll_settings():
+    if request.method == "GET":
+        return jsonify({
+            "late_penalty_vnd": database.get_late_penalty_vnd(),
+            "standard_work_days": database.STANDARD_WORK_DAYS,
+        })
+
+    data = request.get_json(silent=True) or request.form
+    raw_val = data.get("late_penalty_vnd")
+    try:
+        amount = int(float(raw_val))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Số tiền phạt đi trễ không hợp lệ."}), 400
+
+    if amount < 0:
+        return jsonify({"error": "Số tiền phạt đi trễ không được âm."}), 400
+
+    saved = database.set_late_penalty_vnd(amount)
+    return jsonify({
+        "success": True,
+        "late_penalty_vnd": saved,
+        "message": f"Đã cập nhật mức phạt đi trễ thành {saved:,} đ/lần.".replace(",", "."),
+    })
 
 
 # ── ROUTES: THỐNG KÊ (B1, B3) ─────────────────────────────────────────────────

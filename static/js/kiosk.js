@@ -388,19 +388,21 @@ function handleRecognitionResult(data) {
     clearFaceBox();
   }
 
-  // 1. PHÁT HIỆN GIẢ MẠO (ANTI-SPOOFING)
+  // 1. PHÁT HIỆN GIẢ MẠO (ANTI-SPOOFING / ẢNH 2D)
   if (data.is_spoof) {
-    drawFaceBox(data.box, '🚫 GIẢ MẠO!', '#ef4444');
+    drawFaceBox(data.box, '🚫 ẢNH 2D / GIẢ MẠO — TỪ CHỐI!', '#ef4444');
     matchPopup.classList.add('hidden');
     mismatchBadge.classList.add('hidden');
+    if (cooldownWarningBadge) cooldownWarningBadge.classList.add('hidden');
+    if (unregisteredBadge) unregisteredBadge.classList.add('hidden');
 
-    spoofWarningText.textContent = `⚠️ PHÁT HIỆN GIẢ MẠO (Độ sống: ${data.liveness_pct}%) - ${data.message}`;
+    spoofWarningText.textContent = `🚫 TỪ CHỐI CHẤM CÔNG (Độ sống: ${data.liveness_pct}%) — ${data.message}`;
     spoofWarningBadge.classList.remove('hidden');
 
     clearTimeout(spoofHideTimer);
     spoofHideTimer = setTimeout(() => {
       spoofWarningBadge.classList.add('hidden');
-    }, 2500);
+    }, 4000);
     return;
   }
 
@@ -721,7 +723,7 @@ async function loadMyLeaveRequests() {
 
       const faceTag = r.face_verified
         ? `<span style="color:#34d399;font-size:.72rem;font-weight:600;">✓ Đã xác thực FaceID (${r.face_similarity ? (r.face_similarity * 100).toFixed(1) + '%' : ''})</span>`
-        : '';
+        : `<span style="color:#fbbf24;font-size:.72rem;font-weight:600;">🛡️ Quản lý đăng ký (Trường hợp đặc biệt)</span>`;
 
       return `
         <div style="background:var(--bg-card-2);padding:.65rem .8rem;border-radius:.45rem;border:1px solid var(--border);font-size:.82rem;">

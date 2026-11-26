@@ -1189,11 +1189,14 @@ function renderLeaveRequestsTable(list) {
 
     const faceBadge = req.face_verified
       ? `<div style="margin-top:3px;font-size:0.72rem;color:#34d399;font-weight:600;">✓ Xác thực FaceID (${req.face_similarity ? (req.face_similarity * 100).toFixed(1) + '%' : 'Hợp lệ'})</div>`
-      : '';
+      : `<div style="margin-top:3px;font-size:0.72rem;color:#fbbf24;font-weight:600;">🛡️ Quản lý đăng ký (Trường hợp đặc biệt)</div>`;
 
     const dateRange = (req.end_leave_date && req.end_leave_date !== req.leave_date)
       ? `${req.leave_date} → ${req.end_leave_date} <br/><small class="text-muted">(${req.days_count || 1} ngày)</small>`
       : `${req.leave_date} <br/><small class="text-muted">(${req.days_count || 1} ngày)</small>`;
+
+    const reasonHtml = (req.reason || '<span class="text-muted">—</span>')
+      + (req.note ? `<div style="margin-top:3px;font-size:0.75rem;color:#93c5fd;">💬 ${req.note}</div>` : '');
 
     const reviewerInfo = req.reviewer_name
       ? `${req.reviewer_name} <br/><small class="text-muted">${req.reviewed_at || ''}</small>`
@@ -1203,8 +1206,13 @@ function renderLeaveRequestsTable(list) {
       <div class="action-buttons">
         <button class="btn-sm-edit" style="background:#10b981;border-color:#10b981;color:#fff;" onclick="quickReviewLeave(${req.id}, 'approve')">Duyệt</button>
         <button class="btn-sm-delete" onclick="quickReviewLeave(${req.id}, 'reject')">Từ Chối</button>
+        <button class="btn-sm-delete" style="background:transparent;border-color:var(--border);color:var(--text-muted);" onclick="deleteLeaveRequest(${req.id})" title="Xóa đơn">Xóa</button>
       </div>
-    ` : '<span class="text-muted">Đã xử lý</span>';
+    ` : `
+      <div class="action-buttons" style="justify-content:center;">
+        <button class="btn-sm-delete" style="background:transparent;border-color:var(--border);color:var(--text-muted);" onclick="deleteLeaveRequest(${req.id})" title="Xóa đơn">Xóa</button>
+      </div>
+    `;
 
     return `
       <tr>
@@ -1214,7 +1222,7 @@ function renderLeaveRequestsTable(list) {
         <td><span style="font-weight:600;color:var(--accent);">${req.leave_type}</span></td>
         <td>${req.request_date}</td>
         <td><strong style="color:#60a5fa;">${dateRange}</strong></td>
-        <td>${req.reason || '<span class="text-muted">—</span>'}</td>
+        <td>${reasonHtml}</td>
         <td>${statusBadge}</td>
         <td>${reviewerInfo}</td>
         <td style="text-align:center;">${actions}</td>
@@ -1247,6 +1255,175 @@ async function quickReviewLeave(requestId, action) {
   } catch (err) {
     showToast('Lỗi kết nối máy chủ.', 'error');
   }
+}
+
+async function deleteLeaveRequest(requestId) {
+  if (!confirm(`Bạn có chắc muốn xóa đơn nghỉ phép #${requestId} không?`)) return;
+  try {
+    const res = await fetch(`/api/admin/leave-requests/${requestId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(data.message || 'Đã xóa đơn nghỉ phép.', 'success');
+      loadLeaveRequests();
+    } else {
+      showToast(data.error || 'Không thể xóa đơn.', 'error');
+    }
+  } catch (err) {
+    showToast('Lỗi kết nối máy chủ.', 'error');
+  }
+}
+
+// ── Modal: Quản lý đăng ký nghỉ phép trường hợp đặc biệt ─────────────────────
+const adminLeaveModal         = document.getElementById('admin-leave-modal');
+const btnOpenAdminLeaveModal  = document.getElementById('btn-open-admin-leave-modal');
+const btnCloseAdminLeaveModal = document.getElementById('btn-close-admin-leave-modal');
+const btnCancelAdminLeave     = document.getElementById('btn-cancel-admin-leave-modal');
+const adminLeaveForm          = document.getElementById('admin-leave-form');
+const adminLeaveEmp           = document.getElementById('admin-leave-emp');
+const adminLeaveType          = document.getElementById('admin-leave-type');
+const adminLeaveStart         = document.getElementById('admin-leave-start');
+const adminLeaveEnd           = document.getElementById('admin-leave-end');
+const adminLeaveDaysInfo      = document.getElementById('admin-leave-days-info');
+const adminLeaveReason        = document.getElementById('admin-leave-reason');
+const adminLeaveNote          = document.getElementById('admin-leave-note');
+const adminLeaveAutoApprove   = document.getElementById('admin-leave-auto-approve');
+const btnSaveAdminLeave       = document.getElementById('btn-save-admin-leave');
+
+function updateAdminLeaveDaysPreview() {
+  if (!adminLeaveStart || !adminLeaveEnd || !adminLeaveDaysInfo) return;
+  const s = adminLeaveStart.value;
+  const e = adminLeaveEnd.value;
+  if (!s || !e) {
+    adminLeaveDaysInfo.textContent = 'Tổng số ngày nghỉ: —';
+    return;
+  }
+  const d1 = new Date(s + 'T00:00:00');
+  const d2 = new Date(e + 'T00:00:00');
+  const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
+  if (diff < 1) {
+    adminLeaveDaysInfo.style.color = '#ef4444';
+    adminLeaveDaysInfo.textContent = '⚠️ Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu';
+  } else {
+    adminLeaveDaysInfo.style.color = '#60a5fa';
+    adminLeaveDaysInfo.textContent = `Tổng số ngày nghỉ: ${diff} ngày`;
+  }
+}
+
+async function openAdminLeaveModal() {
+  if (!adminLeaveModal) return;
+  // Đảm bảo đã có danh sách nhân viên
+  let empList = (typeof allEmployees !== 'undefined' && allEmployees.length) ? allEmployees : [];
+  if (!empList.length) {
+    try {
+      const res = await fetch('/api/employees');
+      if (res.ok) {
+        const d = await res.json();
+        empList = d.employees || [];
+      }
+    } catch (_) {}
+  }
+
+  adminLeaveEmp.innerHTML = empList.length
+    ? empList.map(e => `<option value="${e.id}">${e.emp_code} — ${e.name}${e.department ? ' (' + e.department + ')' : ''}</option>`).join('')
+    : '<option value="">(Chưa có nhân viên nào)</option>';
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  adminLeaveStart.value = todayStr;
+  adminLeaveEnd.value = todayStr;
+  adminLeaveReason.value = '';
+  adminLeaveNote.value = '';
+  adminLeaveAutoApprove.checked = true;
+  updateAdminLeaveDaysPreview();
+
+  adminLeaveModal.classList.remove('hidden');
+}
+
+function closeAdminLeaveModal() {
+  if (adminLeaveModal) adminLeaveModal.classList.add('hidden');
+}
+
+if (btnOpenAdminLeaveModal) btnOpenAdminLeaveModal.addEventListener('click', openAdminLeaveModal);
+if (btnCloseAdminLeaveModal) btnCloseAdminLeaveModal.addEventListener('click', closeAdminLeaveModal);
+if (btnCancelAdminLeave) btnCancelAdminLeave.addEventListener('click', closeAdminLeaveModal);
+if (adminLeaveModal) {
+  adminLeaveModal.addEventListener('click', (e) => {
+    if (e.target === adminLeaveModal) closeAdminLeaveModal();
+  });
+}
+if (adminLeaveStart) {
+  adminLeaveStart.addEventListener('change', () => {
+    if (adminLeaveEnd.value && adminLeaveEnd.value < adminLeaveStart.value) {
+      adminLeaveEnd.value = adminLeaveStart.value;
+    }
+    updateAdminLeaveDaysPreview();
+  });
+}
+if (adminLeaveEnd) {
+  adminLeaveEnd.addEventListener('change', updateAdminLeaveDaysPreview);
+}
+
+if (adminLeaveForm) {
+  adminLeaveForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const empId = adminLeaveEmp.value;
+    const leaveType = adminLeaveType.value;
+    const startDate = adminLeaveStart.value;
+    const endDate = adminLeaveEnd.value || startDate;
+    const reason = adminLeaveReason.value.trim();
+    const note = adminLeaveNote.value.trim();
+    const autoApprove = adminLeaveAutoApprove.checked;
+
+    if (!empId) {
+      showToast('Vui lòng chọn nhân viên.', 'error');
+      return;
+    }
+    if (!startDate || !reason) {
+      showToast('Vui lòng nhập đầy đủ ngày nghỉ và lý do.', 'error');
+      return;
+    }
+    if (endDate < startDate) {
+      showToast('Ngày kết thúc không được nhỏ hơn ngày bắt đầu.', 'error');
+      return;
+    }
+
+    btnSaveAdminLeave.disabled = true;
+    btnSaveAdminLeave.textContent = 'Đang lưu...';
+    try {
+      const res = await fetch('/api/admin/leave-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          emp_id: Number(empId),
+          leave_type: leaveType,
+          leave_date: startDate,
+          end_leave_date: endDate,
+          reason: reason,
+          note: note,
+          auto_approve: autoApprove,
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast(data.message || 'Đã đăng ký nghỉ phép đặc biệt thành công.', 'success');
+        closeAdminLeaveModal();
+        // Chuyển bộ lọc sang trạng thái tương ứng (hoặc Tất cả) để thấy ngay đơn vừa tạo
+        if (leaveStatusFilter) {
+          const targetStatus = autoApprove ? 'Đã duyệt' : 'Chờ duyệt';
+          if (leaveStatusFilter.value && leaveStatusFilter.value !== targetStatus) {
+            leaveStatusFilter.value = '';
+          }
+        }
+        loadLeaveRequests();
+      } else {
+        showToast(data.error || 'Không thể đăng ký nghỉ phép.', 'error');
+      }
+    } catch (err) {
+      showToast('Lỗi kết nối máy chủ.', 'error');
+    } finally {
+      btnSaveAdminLeave.disabled = false;
+      btnSaveAdminLeave.textContent = 'Lưu & Đăng Ký';
+    }
+  });
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1377,6 +1554,9 @@ function formatMoneyVND(val) {
   return `${Math.round(Number(val || 0)).toLocaleString('vi-VN')} đ`;
 }
 
+const adminLatePenaltyInput = document.getElementById('admin-late-penalty-input');
+const btnSaveLatePenalty    = document.getElementById('btn-save-late-penalty');
+
 async function loadAdminPayroll() {
   if (!adminPayrollTbody) return;
   const month = (adminPayrollMonth && adminPayrollMonth.value)
@@ -1388,11 +1568,50 @@ async function loadAdminPayroll() {
     const res = await fetch(`/api/admin/payroll?month=${encodeURIComponent(month)}`);
     if (!res.ok) throw new Error('Không thể tải dữ liệu bảng lương');
     const data = await res.json();
+    if (adminLatePenaltyInput && data.late_penalty_vnd !== undefined) {
+      adminLatePenaltyInput.value = data.late_penalty_vnd;
+    }
     renderAdminPayrollTable(data.payroll || [], month);
   } catch (err) {
     adminPayrollTbody.innerHTML = `<tr><td colspan="11" class="td-empty" style="color:#f87171;">${escapeHtml(err.message)}</td></tr>`;
   }
 }
+
+async function saveLatePenaltySetting() {
+  if (!adminLatePenaltyInput) return;
+  const amount = Number(adminLatePenaltyInput.value);
+  if (Number.isNaN(amount) || amount < 0) {
+    showToast('Số tiền phạt đi trễ phải là số >= 0.', 'error');
+    return;
+  }
+  if (btnSaveLatePenalty) {
+    btnSaveLatePenalty.disabled = true;
+    btnSaveLatePenalty.textContent = 'Đang lưu...';
+  }
+  try {
+    const res = await fetch('/api/admin/settings/payroll', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ late_penalty_vnd: Math.round(amount) })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(data.message || 'Đã cập nhật mức phạt đi trễ.', 'success');
+      loadAdminPayroll();
+    } else {
+      showToast(data.error || 'Không thể cập nhật mức phạt.', 'error');
+    }
+  } catch (err) {
+    showToast('Lỗi kết nối máy chủ.', 'error');
+  } finally {
+    if (btnSaveLatePenalty) {
+      btnSaveLatePenalty.disabled = false;
+      btnSaveLatePenalty.textContent = 'Lưu Mức Phạt';
+    }
+  }
+}
+
+if (btnSaveLatePenalty) btnSaveLatePenalty.addEventListener('click', saveLatePenaltySetting);
 
 function renderAdminPayrollTable(list, month) {
   if (!list || list.length === 0) {

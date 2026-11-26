@@ -41,13 +41,13 @@ class LivenessDetector:
         laplacian = cv2.Laplacian(gray, cv2.CV_64F)
         var = float(laplacian.var())
 
-        # Ngưỡng tối ưu cho webcam thông thường (kể cả ảnh nén 480x360): 25 - 2500
-        if var < 20:
-            score = max(0.2, var / 20.0 * 0.5)
-        elif var > 2800:
-            score = 0.5  # Nhiễu hạt in ấn quá gắt
+        # Ngưỡng tối ưu cho webcam thông thường (kể cả ảnh nén 480x360): 30 - 2200
+        if var < 25:
+            score = max(0.10, var / 25.0 * 0.35)
+        elif var > 2400:
+            score = 0.30  # Nhiễu hạt in ấn hoặc moiré quá gắt
         else:
-            score = min(1.0, 0.72 + (var - 20) / 300.0 * 0.28)
+            score = min(1.0, 0.72 + (var - 25) / 300.0 * 0.28)
         return score, var
 
     def _check_fft_screen_moire(self, face_bgr: np.ndarray) -> tuple[float, float]:
@@ -73,11 +73,11 @@ class LivenessDetector:
         mask_mid_high = (dist_from_center >= r_inner) & (dist_from_center <= r_outer)
         high_energy_ratio = float(np.mean(magnitude_spectrum[mask_mid_high]) / (np.mean(magnitude_spectrum) + 1e-8))
 
-        # Da thật có phổ tần số liên tục mềm mại, màn hình LCD có gợn sóng sắc nhọn
-        if high_energy_ratio > 1.45:
-            score = 0.4  # Khả năng cao là màn hình kỹ thuật số
-        elif high_energy_ratio < 0.85:
-            score = 0.5  # Ảnh quá phẳng / mờ
+        # Da thật có phổ tần số liên tục mềm mại, màn hình LCD có gợn sóng sắc nhọn hoặc ảnh in quá phẳng
+        if high_energy_ratio > 1.32:
+            score = 0.25  # Khả năng cao là màn hình kỹ thuật số (Moiré)
+        elif high_energy_ratio < 0.88:
+            score = 0.30  # Ảnh 2D quá phẳng / mờ
         else:
             score = 0.95
         return score, high_energy_ratio
@@ -87,7 +87,7 @@ class LivenessDetector:
         Kiểm tra tính sinh lý học của màu da trong không gian YCrCb và HSV.
         - Da người thật có dải sắc thái Cr và Cb nằm trong vùng elip sinh học xác định.
         - Màn hình điện thoại thường phát tán nhiều ánh sáng xanh (blue shift)
-          và phản xạ ánh sáng trắng (specular reflection).
+          và phản xạ ánh sáng trắng (specular reflection / glare).
         """
         ycrcb = cv2.cvtColor(face_bgr, cv2.COLOR_BGR2YCrCb)
         hsv = cv2.cvtColor(face_bgr, cv2.COLOR_BGR2HSV)
@@ -95,31 +95,98 @@ class LivenessDetector:
         cr = ycrcb[:, :, 1]
         cb = ycrcb[:, :, 2]
         sat = hsv[:, :, 1]
+        val = hsv[:, :, 2]
 
-        # Vùng da người chuẩn: Cr ∈ [133, 173], Cb ∈ [77, 127]
+        # Vùng da người chuẩn: Cr ∈ [130, 175], Cb ∈ [75, 130]
         skin_mask = (cr >= 130) & (cr <= 175) & (cb >= 75) & (cb <= 130)
         skin_ratio = float(np.mean(skin_mask))
 
         # Kiểm tra độ lóa màn hình (vùng quá sáng Saturation thấp, Value rất cao)
-        val = hsv[:, :, 2]
-        glare_mask = (val > 245) & (sat < 30)
+        glare_mask = (val > 235) & (sat < 35)
         glare_ratio = float(np.mean(glare_mask))
 
-        if glare_ratio > 0.12:
-            # Hiện tượng phản xạ ánh sáng trên kính điện thoại
-            color_score = 0.4
-        elif skin_ratio > 0.40:
-            color_score = min(1.0, 0.7 + skin_ratio * 0.3)
-        else:
-            color_score = max(0.3, skin_ratio * 1.5)
+        # Kiểm tra ám xanh ánh sáng nền màn hình LCD/OLED (Blue-cast)
+        b_mean = float(np.mean(face_bgr[:, :, 0]))
+        r_mean = float(np.mean(face_bgr[:, :, 2]))
+        blue_cast_ratio = b_mean / (r_mean + 1e-5)
 
-        return color_score, {"skin_ratio": round(skin_ratio, 3), "glare_ratio": round(glare_ratio, 3)}
+        if glare_ratio > 0.08:
+            # Hiện tượng phản xạ ánh sáng trên kính điện thoại / giấy bóng
+            color_score = 0.20
+        elif blue_cast_ratio > 1.18:
+            # Ánh sáng nền xanh đặc trưng của màn hình điện tử
+            color_score = 0.25
+        elif skin_ratio < 0.25:
+            color_score = max(0.15, skin_ratio)
+        elif skin_ratio > 0.40:
+            color_score = min(1.0, 0.72 + skin_ratio * 0.28)
+        else:
+            color_score = max(0.35, skin_ratio * 1.6)
+
+        return color_score, {
+            "skin_ratio": round(skin_ratio, 3),
+            "glare_ratio": round(glare_ratio, 3),
+            "blue_cast_ratio": round(blue_cast_ratio, 3),
+        }
+
+    def _check_2d_frame_border(self, frame_bgr: np.ndarray, box_arr: np.ndarray) -> tuple[bool, int]:
+        """
+        Phát hiện khung viền hình chữ nhật thẳng (viền điện thoại / mép giấy ảnh 2D)
+        bao quanh khuôn mặt trong vùng mở rộng 1.7x bounding box.
+        """
+        h, w, _ = frame_bgr.shape
+        x1, y1, x2, y2 = [int(v) for v in box_arr]
+        bw, bh = max(1, x2 - x1), max(1, y2 - y1)
+        pad_x, pad_y = int(bw * 0.45), int(bh * 0.45)
+
+        ex1, ey1 = max(0, x1 - pad_x), max(0, y1 - pad_y)
+        ex2, ey2 = min(w, x2 + pad_x), min(h, y2 + pad_y)
+        region = frame_bgr[ey1:ey2, ex1:ex2]
+        if region.size == 0 or region.shape[0] < 40 or region.shape[1] < 40:
+            return False, 0
+
+        gray = cv2.cvtColor(region, cv2.COLOR_BGR2GRAY)
+        edges = cv2.Canny(cv2.GaussianBlur(gray, (5, 5), 0), 50, 150)
+
+        # Che toàn bộ vùng khuôn mặt để không nhận nhầm đường nét khuôn mặt
+        face_x1 = max(0, (x1 - ex1) - 4)
+        face_y1 = max(0, (y1 - ey1) - 4)
+        face_x2 = min(edges.shape[1], (x2 - ex1) + 4)
+        face_y2 = min(edges.shape[0], (y2 - ey1) + 4)
+        if face_x2 > face_x1 and face_y2 > face_y1:
+            edges[face_y1:face_y2, face_x1:face_x2] = 0
+
+        min_line_len = int(min(bw, bh) * 0.65)
+        lines = cv2.HoughLinesP(edges, 1, np.pi / 180, threshold=50,
+                                minLineLength=max(35, min_line_len), maxLineGap=10)
+        if lines is None:
+            return False, 0
+
+        top_or_bottom_h = 0
+        left_v = 0
+        right_v = 0
+        for line in lines[:, 0]:
+            lx1, ly1, lx2, ly2 = line
+            mx, my = (lx1 + lx2) * 0.5, (ly1 + ly2) * 0.5
+            angle = abs(np.degrees(np.arctan2(ly2 - ly1, lx2 - lx1)))
+            if angle < 12 or angle > 168:
+                if my <= face_y1 + 6 or my >= face_y2 - 6:
+                    top_or_bottom_h += 1
+            elif 78 < angle < 102:
+                if mx <= face_x1 + 6:
+                    left_v += 1
+                elif mx >= face_x2 - 6:
+                    right_v += 1
+
+        # Yêu cầu có cả cạnh trái + cạnh phải + ít nhất 1 cạnh ngang (trên/dưới) bao quanh mặt
+        has_2d_frame = (left_v >= 1 and right_v >= 1 and top_or_bottom_h >= 1)
+        return has_2d_frame, left_v + right_v + top_or_bottom_h
 
     def _check_micro_motion(self, session_key: str, landmarks: np.ndarray) -> tuple[float, str]:
         """
         Kiểm tra vi chuyển động khuôn mặt giữa các frame liên tiếp:
-        - Ảnh in / màn hình để cố định: khoảng cách landmark hoàn toàn bằng 0 (chết tĩnh).
-        - Người thật: có vi dao động mắt, hô hấp, cử động đầu tự nhiên (độ xê dịch 0.5px - 15px).
+        - Ảnh in / màn hình để cố định: khoảng cách landmark gần như bằng 0 (chết tĩnh).
+        - Người thật: có vi dao động mắt, hô hấp, cử động đầu tự nhiên (độ xê dịch 0.3px - 50px).
         """
         curr_lm = np.asarray(landmarks, dtype=np.float32)
         self._cleanup_history()
@@ -132,19 +199,19 @@ class LivenessDetector:
         self.history[session_key] = history
 
         if len(history) < 2:
-            return 0.85, "Đang khởi tạo chuỗi frame"
+            return 0.78, "Đang khởi tạo chuỗi frame"
 
         prev_lm = np.asarray(history[-2]["landmarks"], dtype=np.float32)
 
         # Tính độ dịch chuyển trung bình của 5 điểm mốc
         disp = float(np.mean(np.linalg.norm(curr_lm - prev_lm, axis=1)))
 
-        if disp < 0.01:
-            # Hoàn toàn bất động (0.00px) - ảnh tĩnh gá cố định
-            return 0.50, "Cảnh báo: Khuôn mặt quá tĩnh (nghi ngờ ảnh cố định)"
+        if disp < 0.25:
+            # Gần như bất động hoàn toàn -> ảnh 2D tĩnh gá cố định
+            return 0.15, "Cảnh báo: Khuôn mặt bất động (nghi ngờ ảnh 2D cố định)"
         elif disp > 85.0:
-            # Chuyển động quá giật
-            return 0.75, "Chuyển động mạnh"
+            # Chuyển động quá giật (đưa ảnh nhanh vào ống kính)
+            return 0.55, "Chuyển động quá đột ngột"
         else:
             # Vi chuyển động tự nhiên của người sống
             return 0.96, "Chuyển động tự nhiên"
@@ -215,6 +282,9 @@ class LivenessDetector:
         else:
             motion_score, motion_msg = 0.75, "Không có landmarks"
 
+        # 5. Phát hiện khung viền hình chữ nhật (màn hình điện thoại / mép ảnh 2D)
+        has_2d_frame, border_lines = self._check_2d_frame_border(frame_bgr, box_arr)
+
         # Tính điểm tổng hợp (Weighted Ensemble)
         weights = {
             "sharpness": 0.25,
@@ -229,19 +299,32 @@ class LivenessDetector:
             + color_score * weights["skin_color"]
             + motion_score * weights["micro_motion"]
         )
-        total_score = round(min(1.0, max(0.0, total_score)), 3)
 
+        # Áp dụng cơ chế trừ điểm / phủ quyết khi phát hiện dấu hiệu giả mạo 2D rõ ràng
+        spoof_reason = ""
+        if has_2d_frame:
+            total_score = min(total_score * 0.55, 0.42)
+            spoof_reason = "Cảnh báo: Phát hiện khung viền ảnh 2D / màn hình điện thoại — Từ chối chấm công!"
+        elif color_details["glare_ratio"] > 0.08 or color_details["blue_cast_ratio"] > 1.18:
+            total_score = min(total_score * 0.60, 0.45)
+            spoof_reason = "Cảnh báo: Phát hiện ánh sáng phản chiếu / màn hình thiết bị phát lại (Ảnh 2D) — Từ chối chấm công!"
+        elif fft_score <= 0.35:
+            total_score = min(total_score * 0.60, 0.46)
+            spoof_reason = "Cảnh báo: Phát hiện nhiễu Moiré / kết cấu ảnh 2D (Replay Attack) — Từ chối chấm công!"
+        elif sharp_score <= 0.35:
+            total_score = min(total_score * 0.65, 0.48)
+            spoof_reason = "Cảnh báo: Phát hiện ảnh in 2D / hình ảnh không tự nhiên (Print Attack) — Từ chối chấm công!"
+        elif motion_score <= 0.20:
+            total_score = min(total_score * 0.65, 0.49)
+            spoof_reason = "Cảnh báo: Khuôn mặt bất động như ảnh tĩnh 2D — Từ chối chấm công!"
+
+        total_score = round(min(1.0, max(0.0, total_score)), 3)
         is_live = total_score >= self.threshold
 
         if is_live:
             msg = "Xác thực người thật (Live Person)"
         else:
-            if color_details["glare_ratio"] > 0.12 or fft_score < 0.5:
-                msg = "Cảnh báo: Nghi ngờ màn hình thiết bị phát lại (Replay Attack)!"
-            elif sharp_score < 0.45:
-                msg = "Cảnh báo: Nghi ngờ ảnh in hoặc hình ảnh không rõ nét (Print Attack)!"
-            else:
-                msg = "Cảnh báo: Khuôn mặt không đạt tiêu chuẩn kiểm tra độ sống (Anti-Spoofing failed)!"
+            msg = spoof_reason or "Cảnh báo: Phát hiện giả mạo ảnh 2D — Từ chối chấm công!"
 
         return {
             "is_live": is_live,
@@ -257,6 +340,9 @@ class LivenessDetector:
                 "motion_msg": motion_msg,
                 "skin_ratio": color_details["skin_ratio"],
                 "glare_ratio": color_details["glare_ratio"],
+                "blue_cast_ratio": color_details["blue_cast_ratio"],
+                "has_2d_frame": has_2d_frame,
+                "border_lines": border_lines,
             },
         }
 

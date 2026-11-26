@@ -171,6 +171,19 @@ def init_db():
         )
     """)
 
+    # 9. Bảng Cấu hình hệ thống (System Settings — vd: mức phạt đi trễ)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    c.execute(
+        "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
+        ("late_penalty_vnd", str(LATE_PENALTY_VND)),
+    )
+
     # Tạo tài khoản admin mặc định nếu chưa có
     c.execute("SELECT id FROM admins WHERE username = 'admin'")
     if not c.fetchone():
@@ -1010,6 +1023,47 @@ def review_leave_request(request_id, admin_id, approved: bool, note=""):
     conn.close()
 
 
+def add_admin_leave_request(emp_id, emp_code, emp_name, leave_type, leave_date, reason,
+                            admin_id, end_leave_date="", days_count=1, auto_approve=True, note=""):
+    """Quản lý đăng ký nghỉ phép trực tiếp cho nhân viên (trường hợp đặc biệt/khẩn cấp)."""
+    conn = get_db_connection()
+    c = conn.cursor()
+    today = datetime.now().strftime("%Y-%m-%d")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if not end_leave_date:
+        end_leave_date = leave_date
+
+    status = "Đã duyệt" if auto_approve else "Chờ duyệt"
+    reviewed_by = admin_id if auto_approve else None
+    reviewed_at = now if auto_approve else None
+    final_note = note.strip() if note else "Quản lý đăng ký trực tiếp (trường hợp đặc biệt)"
+
+    c.execute("""
+        INSERT INTO leave_requests
+            (emp_id, emp_code, emp_name, leave_type, request_date, leave_date,
+             end_leave_date, days_count, reason, status, reviewed_by, reviewed_at,
+             note, face_verified, face_similarity)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0.0)
+    """, (emp_id, emp_code, emp_name, leave_type, today, leave_date,
+          end_leave_date, int(days_count or 1), reason, status, reviewed_by,
+          reviewed_at, final_note))
+    new_id = c.lastrowid
+    conn.commit()
+    conn.close()
+    return new_id
+
+
+def delete_leave_request(request_id):
+    """Xóa một đơn xin nghỉ phép theo ID."""
+    conn = get_db_connection()
+    c = conn.cursor()
+    c.execute("DELETE FROM leave_requests WHERE id = ?", (request_id,))
+    deleted = c.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
+
+
 def is_leave_approved(emp_id, date_str) -> bool:
     conn = get_db_connection()
     c = conn.cursor()
@@ -1024,6 +1078,42 @@ def is_leave_approved(emp_id, date_str) -> bool:
     row = c.fetchone()
     conn.close()
     return row is not None
+
+
+# ── Cấu hình hệ thống (System Settings) ──────────────────────────────────────
+def get_setting(key, default=None):
+    conn = get_db_connection()
+    c = conn.cursor()
+    c.execute("SELECT value FROM system_settings WHERE key = ?", (key,))
+    row = c.fetchone()
+    conn.close()
+    return row["value"] if row else default
+
+
+def set_setting(key, value):
+    conn = get_db_connection()
+    c = conn.cursor()
+    c.execute("""
+        INSERT INTO system_settings (key, value, updated_at)
+        VALUES (?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+    """, (key, str(value)))
+    conn.commit()
+    conn.close()
+
+
+def get_late_penalty_vnd() -> int:
+    val = get_setting("late_penalty_vnd", str(LATE_PENALTY_VND))
+    try:
+        return max(0, int(float(val)))
+    except (TypeError, ValueError):
+        return LATE_PENALTY_VND
+
+
+def set_late_penalty_vnd(amount: int) -> int:
+    clean_val = max(0, int(amount))
+    set_setting("late_penalty_vnd", str(clean_val))
+    return clean_val
 
 
 # ── Tính toán Ngày công & Bảng lương (Payroll & Workdays) ─────────────────────
@@ -1120,7 +1210,8 @@ def calculate_payroll(month_str=None, emp_id=None):
 
         total_paid_days = present_days + approved_leave_days
         gross_pay = total_paid_days * daily_wage
-        late_penalty = late_days * LATE_PENALTY_VND
+        late_penalty_unit = get_late_penalty_vnd()
+        late_penalty = late_days * late_penalty_unit
         net_salary = max(0.0, round(gross_pay - late_penalty, 0))
 
         payroll_list.append({
@@ -1144,6 +1235,7 @@ def calculate_payroll(month_str=None, emp_id=None):
             "approved_leave_days": approved_leave_days,
             "total_paid_days": total_paid_days,
             "total_work_hours": round(total_work_hours, 2),
+            "late_penalty_unit": late_penalty_unit,
             "late_penalty": late_penalty,
             "net_salary": net_salary,
             "daily_logs": list(by_date.values()),
