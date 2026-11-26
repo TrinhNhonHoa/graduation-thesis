@@ -40,10 +40,7 @@ if str(PROJECT_ROOT) not in sys.path:
 if str(REPO_PATH) not in sys.path:
     sys.path.insert(0, str(REPO_PATH))
 
-try:
-    from model import MobileFaceNet, Backbone, Arcface
-except ImportError:
-    from external.InsightFace_Pytorch.model import MobileFaceNet, Backbone, Arcface
+from external.InsightFace_Pytorch.model import MobileFaceNet, Backbone, Arcface
 
 from facenet_pytorch import MTCNN
 
@@ -72,6 +69,11 @@ class FaceDataset(Dataset):
                 cache_path = self.cache_dir / person / img_path.name
                 self.samples.append((img_path, cache_path, self.class_to_idx[person]))
 
+        self.train_transform = transforms.Compose([
+            transforms.RandomHorizontalFlip(p=0.5),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5]),
+        ])
         self.to_tensor = transforms.Compose([
             transforms.ToTensor(),
             transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5]),
@@ -110,7 +112,7 @@ class FaceDataset(Dataset):
     def __getitem__(self, idx):
         raw_path, cache_path, label = self.samples[idx]
         img = self._get_aligned(raw_path, cache_path)
-        return self.to_tensor(img), label
+        return self.train_transform(img), label
 
 
 def clean_collate(batch):
@@ -125,19 +127,28 @@ def clean_collate(batch):
 
 # ----------------------------------------------------------------------
 # 2. Đóng băng (freeze) phần lớn backbone — chỉ train N% lớp cuối
+#    Và cố định các lớp BatchNorm ở chế độ eval để tránh lệch thống kê
+#    (Prevent Catastrophic Forgetting on small datasets)
 # ----------------------------------------------------------------------
-def freeze_backbone(model: nn.Module, unfreeze_ratio: float = 0.2):
+def freeze_backbone(model: nn.Module, unfreeze_ratio: float = 0.05):
     named_params = list(model.named_parameters())
     n_total = len(named_params)
-    n_unfreeze = max(1, int(n_total * unfreeze_ratio))
+    n_unfreeze = int(n_total * unfreeze_ratio) if unfreeze_ratio > 0 else 0
     cutoff = n_total - n_unfreeze
 
     for i, (name, p) in enumerate(named_params):
-        p.requires_grad = i >= cutoff
+        p.requires_grad = (i >= cutoff) and (n_unfreeze > 0)
 
     n_trainable = sum(p.requires_grad for _, p in named_params)
     print(f"Freeze backbone: {n_total - n_trainable}/{n_total} tham số bị đóng băng, "
           f"{n_trainable}/{n_total} tham số sẽ được train.")
+
+
+def set_bn_eval(model: nn.Module):
+    """Giữ các lớp BatchNorm ở trạng thái eval() để bảo toàn phân bố đặc trưng Pretrained."""
+    for m in model.modules():
+        if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d)):
+            m.eval()
 
 
 # ----------------------------------------------------------------------
@@ -145,6 +156,8 @@ def freeze_backbone(model: nn.Module, unfreeze_ratio: float = 0.2):
 # ----------------------------------------------------------------------
 def run_epoch(model, head, loader, optimizer, scaler, criterion, train=True):
     model.train(train)
+    if train:
+        set_bn_eval(model)
     head.train(train)
 
     total_loss, total_correct, total_samples = 0.0, 0, 0
@@ -195,9 +208,14 @@ def main():
     parser.add_argument("--skip_mtcnn", action="store_true", default=True,
                         help="Bỏ qua MTCNN nếu ảnh đã align sẵn 112x112 (mặc định True)")
     parser.add_argument("--epochs", type=int, default=10)
+    parser.add_argument("--warmup_epochs", type=int, default=3,
+                        help="Số epoch đầu đóng băng 100% backbone để làm nóng lớp ArcFace head")
     parser.add_argument("--batch_size", type=int, default=32)
-    parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--unfreeze_ratio", type=float, default=0.2)
+    parser.add_argument("--lr", type=float, default=1e-3,
+                        help="Learning rate cho ArcFace head")
+    parser.add_argument("--backbone_lr", type=float, default=1e-5,
+                        help="Learning rate rất nhỏ cho phần cuối backbone để tránh quên kiến thức (Catastrophic Forgetting)")
+    parser.add_argument("--unfreeze_ratio", type=float, default=0.05)
     parser.add_argument("--embedding_size", type=int, default=512)
     parser.add_argument("--val_split", type=float, default=0.15)
     parser.add_argument("--num_workers", type=int, default=0,
@@ -251,14 +269,16 @@ def main():
     model.load_state_dict(state_dict)
     print(f"✓ Đã nạp thành công trọng số pretrained từ: {weights_path}")
 
-    freeze_backbone(model, args.unfreeze_ratio)
+    # Giai đoạn 1 (Warm-up): Đóng băng 100% backbone trong warmup_epochs đầu
+    freeze_backbone(model, 0.0)
 
     head = Arcface(embedding_size=args.embedding_size,
                    classnum=len(full_dataset.classes)).to(DEVICE)
 
     criterion = nn.CrossEntropyLoss()
-    trainable_params = [p for p in model.parameters() if p.requires_grad] + list(head.parameters())
-    optimizer = torch.optim.Adam(trainable_params, lr=args.lr)
+    optimizer = torch.optim.AdamW([
+        {"params": head.parameters(), "lr": args.lr, "weight_decay": 5e-4}
+    ])
     scaler = torch.cuda.amp.GradScaler(enabled=(DEVICE == "cuda"))
 
     # --- Training loop ---
@@ -266,9 +286,18 @@ def main():
     with open(log_path, "w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerow(["epoch", "train_loss", "train_acc", "val_loss", "val_acc", "time_sec"])
 
-    best_val_acc = 0.0
-    print(f"\n--- BẮT ĐẦU VÒNG LẶP HUẤN LUYỆN ({args.epochs} EPOCHS) ---")
+    best_val_acc = -1.0
+    print(f"\n--- BẮT ĐẦU VÒNG LẶP HUẤN LUYỆN ({args.epochs} EPOCHS, WARM-UP {args.warmup_epochs} EPOCHS) ---")
     for epoch in range(1, args.epochs + 1):
+        # Sau giai đoạn warm-up, mở khóa nhẹ các lớp cuối của backbone với learning rate cực nhỏ (1e-5)
+        if epoch == args.warmup_epochs + 1 and args.unfreeze_ratio > 0:
+            print(f"\n[Stage 2] Mở khóa {args.unfreeze_ratio*100:.1f}% lớp cuối của Backbone với lr={args.backbone_lr}")
+            freeze_backbone(model, args.unfreeze_ratio)
+            bb_params = [p for p in model.parameters() if p.requires_grad]
+            optimizer = torch.optim.AdamW([
+                {"params": head.parameters(), "lr": args.lr * 0.5, "weight_decay": 5e-4},
+                {"params": bb_params, "lr": args.backbone_lr, "weight_decay": 5e-4},
+            ])
         t0 = time.time()
         train_loss, train_acc = run_epoch(model, head, train_loader, optimizer, scaler, criterion, train=True)
         val_loss, val_acc = run_epoch(model, head, val_loader, optimizer, scaler, criterion, train=False)

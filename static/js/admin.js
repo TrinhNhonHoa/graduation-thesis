@@ -279,6 +279,7 @@ function switchCapTab(tab) {
     tabCapCamera.classList.add('active');
     panelCapUpload.classList.add('hidden');
     panelCapCamera.classList.remove('hidden');
+    openModalCameraPreview();
   }
 }
 if (tabCapUpload) tabCapUpload.addEventListener('click', () => switchCapTab('upload'));
@@ -298,6 +299,113 @@ if (inputSingleAvatar) {
 // Bắt đầu luồng quét liên tục Face Scan (Hướng dẫn quay nhẹ mặt: thẳng, trái, phải)
 let isScanningFace   = false;
 let scanTimer        = null;
+let modalTrackTimer  = null;
+let isModalDetecting = false;
+const modalTrackingCanvas = document.getElementById('modal-face-tracking-canvas');
+
+function drawModalFaceBox(box, label = 'Đang bám dấu khuôn mặt', color = '#10b981') {
+  if (!modalTrackingCanvas || !modalCamVideo || !box) return;
+  const ctx = modalTrackingCanvas.getContext('2d');
+  const rect = modalCamVideo.getBoundingClientRect();
+  modalTrackingCanvas.width = rect.width;
+  modalTrackingCanvas.height = rect.height;
+  ctx.clearRect(0, 0, modalTrackingCanvas.width, modalTrackingCanvas.height);
+
+  const srcW = modalCamCanvas.width || 480;
+  const srcH = modalCamCanvas.height || 360;
+  const scaleX = rect.width / srcW;
+  const scaleY = rect.height / srcH;
+
+  // Lật ngang tọa độ X vì #modal-cam-video dùng CSS transform: scaleX(-1)
+  const x1 = (srcW - box[2]) * scaleX;
+  const y1 = box[1] * scaleY;
+  const w = (box[2] - box[0]) * scaleX;
+  const h = (box[3] - box[1]) * scaleY;
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 8;
+
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x1, y1, w, h, 6);
+  else ctx.rect(x1, y1, w, h);
+  ctx.stroke();
+
+  const cLen = Math.min(16, w * 0.25, h * 0.25);
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1 + cLen); ctx.lineTo(x1, y1); ctx.lineTo(x1 + cLen, y1);
+  ctx.moveTo(x1 + w - cLen, y1); ctx.lineTo(x1 + w, y1); ctx.lineTo(x1 + w, y1 + cLen);
+  ctx.moveTo(x1, y1 + h - cLen); ctx.lineTo(x1, y1 + h); ctx.lineTo(x1 + cLen, y1 + h);
+  ctx.moveTo(x1 + w - cLen, y1 + h); ctx.lineTo(x1 + w, y1 + h); ctx.lineTo(x1 + w, y1 + h - cLen);
+  ctx.stroke();
+
+  if (label) {
+    ctx.shadowBlur = 0;
+    ctx.font = 'bold 12px Inter, sans-serif';
+    const tagW = ctx.measureText(label).width + 14;
+    const tagH = 22;
+    const tagX = Math.max(0, x1);
+    const tagY = Math.max(0, y1 - tagH - 4);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(tagX, tagY, tagW, tagH, 4);
+    else ctx.rect(tagX, tagY, tagW, tagH);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, tagX + 7, tagY + 15);
+  }
+  ctx.restore();
+}
+
+function clearModalFaceBox() {
+  if (!modalTrackingCanvas) return;
+  const ctx = modalTrackingCanvas.getContext('2d');
+  ctx.clearRect(0, 0, modalTrackingCanvas.width, modalTrackingCanvas.height);
+}
+
+async function trackModalFaceLoop() {
+  if (!modalCameraStream || !modalCamVideo || modalCamVideo.readyState < 2 || isModalDetecting) return;
+  isModalDetecting = true;
+  try {
+    const file = await captureCurrentFrame();
+    const fd = new FormData();
+    fd.append('file', file, 'track.jpg');
+    fd.append('detect_only', '1');
+    const res = await fetch('/api/attendance/recognize', { method: 'POST', body: fd });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.box) {
+        drawModalFaceBox(data.box, `Khuôn mặt (${data.prob || 99}%)`, '#10b981');
+      } else {
+        clearModalFaceBox();
+      }
+    }
+  } catch (e) {
+  } finally {
+    isModalDetecting = false;
+  }
+}
+
+async function openModalCameraPreview() {
+  if (modalCameraStream) return;
+  try {
+    modalCameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 360 } });
+    modalCamVideo.srcObject = modalCameraStream;
+    await new Promise(resolve => {
+      modalCamVideo.onloadedmetadata = () => {
+        modalCamVideo.play();
+        resolve();
+      };
+    });
+    clearInterval(modalTrackTimer);
+    modalTrackTimer = setInterval(trackModalFaceLoop, 350);
+  } catch (err) {
+    console.warn('Modal camera preview error:', err);
+  }
+}
 
 function captureCurrentFrame() {
   modalCamCanvas.width = modalCamVideo.videoWidth || 480;
@@ -328,8 +436,9 @@ async function startFaceScanEnrollment() {
   faceEnrollmentData.frames = [];
 
   try {
-    modalCameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 360 } });
-    modalCamVideo.srcObject = modalCameraStream;
+    if (!modalCameraStream) {
+      await openModalCameraPreview();
+    }
     if (btnStartFaceScan) btnStartFaceScan.classList.add('hidden');
     if (btnStopFaceScan) btnStopFaceScan.classList.remove('hidden');
     if (scanProgressWrap) scanProgressWrap.classList.remove('hidden');
@@ -401,7 +510,9 @@ if (btnRescanFace) {
 
 function stopModalCamera() {
   clearInterval(scanTimer);
+  clearInterval(modalTrackTimer);
   isScanningFace = false;
+  clearModalFaceBox();
   if (modalCameraStream) {
     modalCameraStream.getTracks().forEach(t => t.stop());
     modalCameraStream = null;
@@ -1242,6 +1353,173 @@ async function loadAdvancedStats() {
 }
 
 btnLoadStats.addEventListener('click', loadAdvancedStats);
+
+// ════════════════════════════════════════════════════════════════════════════
+// BẢNG LƯƠNG & NGÀY CÔNG TOÀN CÔNG TY (PAYROLL)
+// ════════════════════════════════════════════════════════════════════════════
+const adminPayrollMonth   = document.getElementById('admin-payroll-month');
+const btnLoadAdminPayroll = document.getElementById('btn-load-admin-payroll');
+const adminPayrollTbody   = document.getElementById('admin-payroll-tbody');
+
+if (adminPayrollMonth && !adminPayrollMonth.value) {
+  adminPayrollMonth.value = new Date().toISOString().substring(0, 7);
+}
+
+function escapeHtml(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatMoneyVND(val) {
+  return `${Math.round(Number(val || 0)).toLocaleString('vi-VN')} đ`;
+}
+
+async function loadAdminPayroll() {
+  if (!adminPayrollTbody) return;
+  const month = (adminPayrollMonth && adminPayrollMonth.value)
+    ? adminPayrollMonth.value
+    : new Date().toISOString().substring(0, 7);
+  adminPayrollTbody.innerHTML = '<tr><td colspan="11" class="td-empty">Đang tính toán bảng lương...</td></tr>';
+
+  try {
+    const res = await fetch(`/api/admin/payroll?month=${encodeURIComponent(month)}`);
+    if (!res.ok) throw new Error('Không thể tải dữ liệu bảng lương');
+    const data = await res.json();
+    renderAdminPayrollTable(data.payroll || [], month);
+  } catch (err) {
+    adminPayrollTbody.innerHTML = `<tr><td colspan="11" class="td-empty" style="color:#f87171;">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function renderAdminPayrollTable(list, month) {
+  if (!list || list.length === 0) {
+    adminPayrollTbody.innerHTML = `<tr><td colspan="11" class="td-empty">Chưa có dữ liệu nhân viên trong tháng ${escapeHtml(month)}.</td></tr>`;
+    return;
+  }
+
+  let sumNet = 0;
+  let sumPenalty = 0;
+  let sumPresent = 0;
+  let sumLeave = 0;
+
+  const rowsHtml = list.map(p => {
+    const netVal = Number(p.net_salary || 0);
+    const penVal = Number(p.late_penalty || 0);
+    const stdDays = p.standard_days || 26;
+    const lateDays = p.late_days ?? p.late_count ?? 0;
+    sumNet += netVal;
+    sumPenalty += penVal;
+    sumPresent += Number(p.present_days || 0);
+    sumLeave += Number(p.approved_leave_days || 0);
+
+    return `
+      <tr>
+        <td><span class="code-badge">${escapeHtml(p.emp_code)}</span></td>
+        <td><strong>${escapeHtml(p.name)}</strong><br/><small class="text-muted">${escapeHtml(p.shift_name || 'Ca Sáng')}</small></td>
+        <td>${escapeHtml(p.department || '—')}</td>
+        <td style="text-align:right;">${formatMoneyVND(p.base_salary)}</td>
+        <td style="text-align:center;color:#38bdf8;font-weight:700;">${p.present_days || 0} ngày</td>
+        <td style="text-align:center;">${p.completed_days || 0} ngày<br/><small class="text-muted">${p.total_work_hours || 0}h</small></td>
+        <td style="text-align:center;color:#a855f7;font-weight:600;">${p.approved_leave_days || 0} ngày</td>
+        <td style="text-align:center;font-weight:700;">${p.total_paid_days || 0} / ${stdDays}</td>
+        <td style="text-align:center;color:${lateDays > 0 ? '#f59e0b' : 'var(--text-muted)'};font-weight:700;">${lateDays} lần</td>
+        <td style="text-align:right;color:${penVal > 0 ? '#f87171' : 'var(--text-muted)'};">${penVal > 0 ? '-' + formatMoneyVND(penVal) : '0 đ'}</td>
+        <td style="text-align:right;font-weight:800;color:#10b981;">${formatMoneyVND(netVal)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const summaryHtml = `
+    <tr style="background:rgba(16,185,129,0.08);border-top:2px solid var(--border);font-weight:700;">
+      <td colspan="4" style="text-align:right;color:var(--text-secondary);">TỔNG CỘNG (${list.length} nhân viên):</td>
+      <td style="text-align:center;color:#38bdf8;">${sumPresent} ngày</td>
+      <td></td>
+      <td style="text-align:center;color:#a855f7;">${sumLeave} ngày</td>
+      <td colspan="2"></td>
+      <td style="text-align:right;color:#f87171;">${sumPenalty > 0 ? '-' + formatMoneyVND(sumPenalty) : '0 đ'}</td>
+      <td style="text-align:right;color:#34d399;font-size:1rem;">${formatMoneyVND(sumNet)}</td>
+    </tr>
+  `;
+
+  adminPayrollTbody.innerHTML = rowsHtml + summaryHtml;
+}
+
+if (btnLoadAdminPayroll) btnLoadAdminPayroll.addEventListener('click', loadAdminPayroll);
+if (adminPayrollMonth) adminPayrollMonth.addEventListener('change', loadAdminPayroll);
+
+// ════════════════════════════════════════════════════════════════════════════
+// BÁO CÁO LỊCH SỬ ĐĂNG NHẬP HỆ THỐNG (LOGIN AUDIT LOGS)
+// ════════════════════════════════════════════════════════════════════════════
+const loginLogRoleFilter = document.getElementById('login-log-role-filter');
+const loginLogDateFilter = document.getElementById('login-log-date-filter');
+const btnLoadLoginLogs   = document.getElementById('btn-load-login-logs');
+const loginLogsTbody     = document.getElementById('login-logs-tbody');
+
+async function loadAdminLoginLogs() {
+  if (!loginLogsTbody) return;
+  const userType = loginLogRoleFilter ? loginLogRoleFilter.value : 'all';
+  const dateVal = loginLogDateFilter ? loginLogDateFilter.value : '';
+  const params = new URLSearchParams({ user_type: userType, limit: '200' });
+  if (dateVal) params.append('date', dateVal);
+
+  loginLogsTbody.innerHTML = '<tr><td colspan="9" class="td-empty">Đang tải nhật ký đăng nhập...</td></tr>';
+
+  try {
+    const res = await fetch(`/api/admin/login-logs?${params.toString()}`);
+    if (!res.ok) throw new Error('Không thể tải báo cáo lịch sử đăng nhập');
+    const data = await res.json();
+    renderAdminLoginLogsTable(data.logs || []);
+  } catch (err) {
+    loginLogsTbody.innerHTML = `<tr><td colspan="9" class="td-empty" style="color:#f87171;">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function summarizeUserAgent(ua) {
+  if (!ua) return 'Không xác định';
+  if (ua.includes('Edg/')) return 'Microsoft Edge';
+  if (ua.includes('Chrome/')) return 'Google Chrome';
+  if (ua.includes('Firefox/')) return 'Mozilla Firefox';
+  if (ua.includes('Safari/') && !ua.includes('Chrome/')) return 'Safari';
+  return ua.length > 42 ? ua.slice(0, 42) + '...' : ua;
+}
+
+function renderAdminLoginLogsTable(list) {
+  if (!list || list.length === 0) {
+    loginLogsTbody.innerHTML = '<tr><td colspan="9" class="td-empty">Không có lịch sử đăng nhập phù hợp bộ lọc.</td></tr>';
+    return;
+  }
+
+  loginLogsTbody.innerHTML = list.map(log => {
+    const isAdmin = log.user_type === 'admin';
+    const roleHtml = isAdmin
+      ? '<span class="badge" style="background:rgba(168,85,247,0.18);color:#c084fc;border:1px solid rgba(168,85,247,0.35);font-weight:700;">🛡️ Quản trị viên</span>'
+      : '<span class="badge" style="background:rgba(56,189,248,0.18);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-weight:700;">👤 Nhân viên</span>';
+
+    const isSuccess = (log.status || '').includes('Thành công');
+    const statusClass = isSuccess ? 'valid' : 'danger';
+
+    return `
+      <tr>
+        <td style="color:var(--text-muted);">#${log.id}</td>
+        <td>${roleHtml}</td>
+        <td><span class="code-badge">${escapeHtml(log.username)}</span></td>
+        <td><strong>${escapeHtml(log.full_name)}</strong></td>
+        <td>${escapeHtml(log.department || '—')}</td>
+        <td style="font-variant-numeric:tabular-nums;">${escapeHtml(log.login_time)}</td>
+        <td><code>${escapeHtml(log.ip_address || '127.0.0.1')}</code></td>
+        <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(log.user_agent || '')}">${escapeHtml(summarizeUserAgent(log.user_agent))}</td>
+        <td><span class="tag-status ${statusClass}">${escapeHtml(log.status || 'Thành công')}</span></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+if (btnLoadLoginLogs) btnLoadLoginLogs.addEventListener('click', loadAdminLoginLogs);
+if (loginLogRoleFilter) loginLogRoleFilter.addEventListener('change', loadAdminLoginLogs);
+if (loginLogDateFilter) loginLogDateFilter.addEventListener('change', loadAdminLoginLogs);
 
 
 // ── Overview Stats ──────────────────────────────────────────────────────────

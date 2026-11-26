@@ -90,14 +90,17 @@ $RECYCLE.BIN/
 
 # ── Sơ đồ & Hình ảnh xuất ra ─────────────────────────────────────────────
 IMG/
+SO_DO_BAO_CAO/
 render_mermaid_diagrams.py
 create_ack_preface.py
 
 # ── Tài liệu Word & Tóm tắt yêu cầu ──────────────────────────────────────────
 *.doc
 *.docx
+~$*
 bctd_content.txt
 TOM_TAT_YEU_CAU_BCTD.md
+SUON_BAO_CAO_LVTN_CHUAN.txt
 
 # Ảnh chụp test tạm thời ở thư mục gốc
 *.jpg

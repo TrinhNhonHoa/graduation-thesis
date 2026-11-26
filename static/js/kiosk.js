@@ -76,13 +76,18 @@ function drawFaceBox(box, label, color = '#10b981') {
 
   ctx.clearRect(0, 0, trackingCanvas.width, trackingCanvas.height);
 
-  const scaleX = rect.width / (canvasEl.width || 480);
-  const scaleY = rect.height / (canvasEl.height || 360);
+  const srcW = canvasEl.width || 480;
+  const srcH = canvasEl.height || 360;
+  const scaleX = rect.width / srcW;
+  const scaleY = rect.height / srcH;
 
-  const x1 = box[0] * scaleX;
+  // Vì #kiosk-video có CSS transform: scaleX(-1) (hiệu ứng gương),
+  // cần lật ngang tọa độ X của hộp giới hạn để khung vuông bám sát đúng vị trí khuôn mặt trên màn hình:
+  const mirroredX1 = (srcW - box[2]) * scaleX;
   const y1 = box[1] * scaleY;
   const w = (box[2] - box[0]) * scaleX;
   const h = (box[3] - box[1]) * scaleY;
+  const x1 = mirroredX1;
 
   ctx.save();
   ctx.strokeStyle = color;
@@ -335,8 +340,8 @@ async function captureFrameBlob() {
 }
 
 async function captureAndRecognize() {
-  // Chỉ tự động quét chấm công khi đang ở tab Chấm công ('attendance')
-  if (currentEmpTab !== 'attendance') return;
+  // Quét liên tục ở cả 2 tab có Camera: 'attendance' (Chấm công) và 'leave' (Xin nghỉ phép)
+  if (currentEmpTab === 'payroll') return;
   if (isProcessingFrame || !videoStream || videoEl.readyState < 2) return;
 
   isProcessingFrame = true;
@@ -350,7 +355,8 @@ async function captureAndRecognize() {
 
     const formData = new FormData();
     formData.append('file', blob, 'frame.jpg');
-    formData.append('mode', currentAttendanceMode);
+    // Nếu đang ở tab Xin nghỉ phép, gửi mode = 'track' để bám dấu & nhận diện khuôn mặt liên tục mà không ghi chấm công
+    formData.append('mode', currentEmpTab === 'leave' ? 'track' : currentAttendanceMode);
     formData.append('location', currentGpsLocation);
 
     const res = await fetch('/api/attendance/recognize', {
@@ -414,16 +420,25 @@ function handleRecognitionResult(data) {
     return;
   }
 
+  // 2.5. CHẾ ĐỘ BÁM DẤU & XÁC THỰC KHUÔN MẶT LIÊN TỤC Ở TAB XIN NGHỈ PHÉP (track_only)
+  if (data.matched && data.track_only) {
+    if (cooldownWarningBadge) cooldownWarningBadge.classList.add('hidden');
+    mismatchBadge.classList.add('hidden');
+    spoofWarningBadge.classList.add('hidden');
+    if (unregisteredBadge) unregisteredBadge.classList.add('hidden');
+    drawFaceBox(data.box, `✓ ${data.name} (${data.similarity_pct}%) - Sẵn sàng gửi đơn`, '#10b981');
+    return;
+  }
+
   // 3. COOLDOWN 3 PHÚT HOẶC CHƯA CHECK-IN MÀ BẤM CHECK-OUT
   if (data.matched && data.already_checked_in) {
-    drawFaceBox(data.box, `${data.name} (Đã ghi nhận)`, '#ea580c');
-    matchPopup.classList.add('hidden');
+    drawFaceBox(data.box, `✓ ${data.name} (${data.similarity_pct}%) - Đã điểm danh`, '#10b981');
     mismatchBadge.classList.add('hidden');
     spoofWarningBadge.classList.add('hidden');
     if (unregisteredBadge) unregisteredBadge.classList.add('hidden');
 
     if (cooldownWarningBadge && cooldownWarningText) {
-      cooldownWarningText.textContent = data.message || `⚠️ Bạn vừa thao tác rồi! Vui lòng chờ giây lát.`;
+      cooldownWarningText.textContent = data.message || `✓ Đã nhận diện ${data.name}! Bạn đã chấm công ca này rồi.`;
       cooldownWarningBadge.classList.remove('hidden');
       clearTimeout(cooldownHideTimer);
       cooldownHideTimer = setTimeout(() => {
@@ -750,12 +765,22 @@ function formatVND(num) {
 
 async function loadEmployeePayroll() {
   const month = empPayrollMonthInput ? empPayrollMonthInput.value : new Date().toISOString().substring(0, 7);
+  if (empPayrollLogsTbody) {
+    empPayrollLogsTbody.innerHTML = `<tr><td colspan="7" class="td-empty">Đang tải dữ liệu ngày công...</td></tr>`;
+  }
   try {
     const res = await fetch(`/api/employee/payroll?month=${encodeURIComponent(month)}`);
     if (!res.ok) throw new Error('Không thể tải bảng lương');
     const data = await res.json();
     const p = data.payroll;
-    if (!p) return;
+    if (!p) {
+      if (empPayrollLogsTbody) {
+        empPayrollLogsTbody.innerHTML = `<tr><td colspan="7" class="td-empty">Chưa có dữ liệu bảng lương trong tháng ${month}.</td></tr>`;
+      }
+      return;
+    }
+
+    const lateCount = p.late_count ?? p.late_days ?? 0;
 
     document.getElementById('pay-base-salary').textContent = formatVND(p.base_salary);
     document.getElementById('pay-daily-wage').textContent = Number(p.daily_wage || 0).toLocaleString('vi-VN');
@@ -763,13 +788,13 @@ async function loadEmployeePayroll() {
     document.getElementById('pay-completed-days').textContent = p.completed_days;
     document.getElementById('pay-leave-days').textContent = `${p.approved_leave_days} ngày`;
     document.getElementById('pay-total-paid-days').textContent = p.total_paid_days;
-    document.getElementById('pay-late-count').textContent = `${p.late_count} lần`;
+    document.getElementById('pay-late-count').textContent = `${lateCount} lần`;
     document.getElementById('pay-late-penalty').textContent = Number(p.late_penalty || 0).toLocaleString('vi-VN');
     document.getElementById('pay-net-salary').textContent = formatVND(p.net_salary);
     document.getElementById('pay-total-hours').textContent = p.total_work_hours || 0;
 
     // Bảng chi tiết từng ngày
-    const logs = data.logs || [];
+    const logs = data.logs || p.daily_logs || [];
     if (logs.length === 0) {
       empPayrollLogsTbody.innerHTML = `<tr><td colspan="7" class="td-empty">Chưa có dữ liệu chấm công trong tháng ${month}.</td></tr>`;
     } else {
@@ -796,6 +821,9 @@ async function loadEmployeePayroll() {
     }
   } catch (err) {
     console.warn('Payroll error:', err);
+    if (empPayrollLogsTbody) {
+      empPayrollLogsTbody.innerHTML = `<tr><td colspan="7" class="td-empty" style="color:#f87171;">${err.message || 'Lỗi tải dữ liệu bảng lương.'}</td></tr>`;
+    }
   }
 }
 

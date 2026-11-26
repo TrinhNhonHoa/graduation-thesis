@@ -41,13 +41,13 @@ class LivenessDetector:
         laplacian = cv2.Laplacian(gray, cv2.CV_64F)
         var = float(laplacian.var())
 
-        # Ngưỡng tối ưu cho webcam thông thường: 80 - 1500
-        if var < 60:
-            score = max(0.0, var / 60.0 * 0.5)
-        elif var > 2500:
+        # Ngưỡng tối ưu cho webcam thông thường (kể cả ảnh nén 480x360): 25 - 2500
+        if var < 20:
+            score = max(0.2, var / 20.0 * 0.5)
+        elif var > 2800:
             score = 0.5  # Nhiễu hạt in ấn quá gắt
         else:
-            score = min(1.0, 0.6 + (var - 60) / 400.0 * 0.4)
+            score = min(1.0, 0.72 + (var - 20) / 300.0 * 0.28)
         return score, var
 
     def _check_fft_screen_moire(self, face_bgr: np.ndarray) -> tuple[float, float]:
@@ -121,10 +121,11 @@ class LivenessDetector:
         - Ảnh in / màn hình để cố định: khoảng cách landmark hoàn toàn bằng 0 (chết tĩnh).
         - Người thật: có vi dao động mắt, hô hấp, cử động đầu tự nhiên (độ xê dịch 0.5px - 15px).
         """
+        curr_lm = np.asarray(landmarks, dtype=np.float32)
         self._cleanup_history()
         history = self.history.setdefault(session_key, [])
         now = time.time()
-        history.append({"time": now, "landmarks": landmarks})
+        history.append({"time": now, "landmarks": curr_lm})
 
         # Chỉ giữ lịch sử trong vòng 5 giây
         history = [h for h in history if now - h["time"] <= 5.0]
@@ -133,21 +134,20 @@ class LivenessDetector:
         if len(history) < 2:
             return 0.85, "Đang khởi tạo chuỗi frame"
 
-        prev_lm = history[-2]["landmarks"]
-        curr_lm = landmarks
+        prev_lm = np.asarray(history[-2]["landmarks"], dtype=np.float32)
 
         # Tính độ dịch chuyển trung bình của 5 điểm mốc
         disp = float(np.mean(np.linalg.norm(curr_lm - prev_lm, axis=1)))
 
-        if disp < 0.05:
-            # Quá tĩnh - có thể là ảnh chụp được gá cố định
-            return 0.45, "Cảnh báo: Khuôn mặt quá tĩnh (nghi ngờ ảnh cố định)"
-        elif disp > 60.0:
+        if disp < 0.01:
+            # Hoàn toàn bất động (0.00px) - ảnh tĩnh gá cố định
+            return 0.50, "Cảnh báo: Khuôn mặt quá tĩnh (nghi ngờ ảnh cố định)"
+        elif disp > 85.0:
             # Chuyển động quá giật
-            return 0.70, "Chuyển động mạnh"
+            return 0.75, "Chuyển động mạnh"
         else:
             # Vi chuyển động tự nhiên của người sống
-            return 0.95, "Chuyển động tự nhiên"
+            return 0.96, "Chuyển động tự nhiên"
 
     def check_liveness(
         self,
@@ -182,8 +182,11 @@ class LivenessDetector:
                 "message": "Không tìm thấy hộp giới hạn khuôn mặt.",
             }
 
+        box_arr = np.asarray(box, dtype=np.float32)
+        lm_arr = np.asarray(landmarks, dtype=np.float32) if landmarks is not None else None
+
         # Cắt vùng khuôn mặt
-        x1, y1, x2, y2 = [int(v) for v in box]
+        x1, y1, x2, y2 = [int(v) for v in box_arr]
         x1, y1 = max(0, x1), max(0, y1)
         x2, y2 = min(w, x2), min(h, y2)
 
@@ -207,8 +210,8 @@ class LivenessDetector:
         color_score, color_details = self._check_skin_color_distribution(face_crop)
 
         # 4. Phân tích vi chuyển động tự nhiên nếu có landmarks
-        if landmarks is not None and len(landmarks) > 0:
-            motion_score, motion_msg = self._check_micro_motion(session_key, landmarks)
+        if lm_arr is not None and len(lm_arr) > 0:
+            motion_score, motion_msg = self._check_micro_motion(session_key, lm_arr)
         else:
             motion_score, motion_msg = 0.75, "Không có landmarks"
 

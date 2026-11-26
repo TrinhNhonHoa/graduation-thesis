@@ -1139,6 +1139,7 @@ def calculate_payroll(month_str=None, emp_id=None):
             "completed_days": completed_days,
             "on_time_days": on_time_days,
             "late_days": late_days,
+            "late_count": late_days,
             "early_days": early_days,
             "approved_leave_days": approved_leave_days,
             "total_paid_days": total_paid_days,

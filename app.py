@@ -33,6 +33,7 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 import importlib.util as _ilu
+import cv2
 import numpy as np
 import torch
 from flask import (
@@ -115,7 +116,7 @@ def reload_face_cache():
             if not npy_path.exists():
                 continue
             try:
-                vec = np.load(str(npy_path))
+                vec = np.asarray(np.load(str(npy_path)), dtype=np.float32)
             except Exception as e:
                 print(f"Lỗi nạp embedding {row['embedding_file']}: {e}")
                 continue
@@ -141,7 +142,7 @@ def reload_face_cache():
                     try:
                         new_cache[emp["id"]] = {
                             "emp": emp,
-                            "embeddings": [np.load(str(npy_path))],
+                            "embeddings": [np.asarray(np.load(str(npy_path)), dtype=np.float32)],
                         }
                     except Exception as e:
                         print(f"Lỗi nạp embedding {emb_file}: {e}")
@@ -153,9 +154,45 @@ def reload_face_cache():
 reload_face_cache()
 
 
-# ── Hàm tiện ích xử lý ảnh ───────────────────────────────────────────────────
+# ── Hàm tiện ích xử lý ảnh & Căn chỉnh khuôn mặt 5 điểm mốc (Affine Alignment) ─
+ARCFACE_REF_PTS = np.array(
+    [
+        [38.2946, 51.6963],
+        [73.5318, 51.5014],
+        [56.0252, 71.7366],
+        [41.5493, 92.3655],
+        [70.7299, 92.2041],
+    ],
+    dtype=np.float32,
+)
+
+
+def align_face_5pts(pil_img: Image.Image, landmarks: np.ndarray | None, box: list | np.ndarray | None) -> Image.Image:
+    """Căn chỉnh khuôn mặt chuẩn 112x112 bằng phép biến đổi Affine 5 điểm mốc (Mục 2.2.3 LVTN)."""
+    if landmarks is not None and len(landmarks) == 5:
+        try:
+            src_pts = np.array(landmarks, dtype=np.float32)
+            m_mat, _ = cv2.estimateAffinePartial2D(src_pts, ARCFACE_REF_PTS, method=cv2.LMEDS)
+            if m_mat is not None:
+                img_np = np.array(pil_img)
+                aligned = cv2.warpAffine(img_np, m_mat, (112, 112), borderValue=0.0)
+                return Image.fromarray(aligned)
+        except Exception:
+            pass
+
+    # Dự phòng: nếu không ước lượng được ma trận Affine, cắt theo Bounding Box có đệm 5%
+    w_img, h_img = pil_img.size
+    if box is not None and len(box) >= 4:
+        x1, y1, x2, y2 = max(0, int(box[0])), max(0, int(box[1])), min(w_img, int(box[2])), min(h_img, int(box[3]))
+        if (x2 - x1) >= 20 and (y2 - y1) >= 20:
+            pad_x = int((x2 - x1) * 0.05)
+            pad_y = int((y2 - y1) * 0.05)
+            return pil_img.crop((max(0, x1 - pad_x), max(0, y1 - pad_y), min(w_img, x2 + pad_x), min(h_img, y2 + pad_y)))
+    return pil_img
+
+
 def extract_embedding_from_crop(face_crop_pil: Image.Image):
-    """Trích xuất 512-d ArcFace embedding trực tiếp từ ảnh đã crop."""
+    """Trích xuất 512-d ArcFace embedding trực tiếp từ ảnh đã căn chỉnh / crop."""
     import torchvision.transforms as T
     transform = T.Compose([
         T.Resize((112, 112)),
@@ -168,27 +205,35 @@ def extract_embedding_from_crop(face_crop_pil: Image.Image):
     return emb.squeeze(0).cpu().numpy()
 
 
+def detect_primary_face(pil_img: Image.Image) -> tuple[np.ndarray | None, float, np.ndarray | None]:
+    """Phát hiện khuôn mặt chính bằng MTCNN và ép kiểu box/landmarks về np.float32."""
+    boxes, probs, landmarks = mtcnn.detect(pil_img, landmarks=True)
+    if boxes is None or len(boxes) == 0 or boxes[0] is None:
+        return None, 0.0, None
+    best_box = np.asarray(boxes[0], dtype=np.float32)
+    best_prob = float(probs[0]) if (probs is not None and len(probs) > 0 and probs[0] is not None) else 0.99
+    best_lm = (
+        np.asarray(landmarks[0], dtype=np.float32)
+        if (landmarks is not None and len(landmarks) > 0 and landmarks[0] is not None)
+        else None
+    )
+    return best_box, best_prob, best_lm
+
+
 def extract_embedding(pil_img: Image.Image):
-    """Trích xuất 512-d ArcFace embedding từ ảnh PIL đầy đủ."""
-    import torchvision.transforms as T
-
-    face_tensor = mtcnn(pil_img)
-    if face_tensor is None:
-        transform = T.Compose([
-            T.Resize((112, 112)),
-            T.ToTensor(),
-            T.Normalize([0.5, 0.5, 0.5], [0.5, 0.5, 0.5]),
-        ])
-        face_tensor = transform(pil_img)
-
-    with torch.no_grad():
-        emb = backbone(face_tensor.unsqueeze(0).to(DEVICE))
-    return emb.squeeze(0).cpu().numpy()
+    """Trích xuất 512-d ArcFace embedding từ ảnh PIL đầy đủ (có phát hiện & căn chỉnh Affine 5 điểm mốc)."""
+    best_box, _, best_lm = detect_primary_face(pil_img)
+    if best_box is not None:
+        aligned_pil = align_face_5pts(pil_img, best_lm, best_box)
+        return extract_embedding_from_crop(aligned_pil)
+    return extract_embedding_from_crop(pil_img)
 
 
 def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
-    a_norm = a / (np.linalg.norm(a) + 1e-8)
-    b_norm = b / (np.linalg.norm(b) + 1e-8)
+    a_arr = np.asarray(a, dtype=np.float32)
+    b_arr = np.asarray(b, dtype=np.float32)
+    a_norm = a_arr / (np.linalg.norm(a_arr) + 1e-8)
+    b_norm = b_arr / (np.linalg.norm(b_arr) + 1e-8)
     return float(np.dot(a_norm, b_norm))
 
 
@@ -361,7 +406,8 @@ def api_employee_payroll():
     emp_id = session.get("emp_id")
     month_str = request.args.get("month", datetime.now().strftime("%Y-%m")).strip()
     payroll = database.calculate_payroll(month_str=month_str, emp_id=emp_id)
-    return jsonify({"payroll": payroll})
+    logs = payroll.get("daily_logs", []) if isinstance(payroll, dict) else []
+    return jsonify({"payroll": payroll, "logs": logs})
 
 
 @app.route("/api/admin/login", methods=["POST"])
@@ -445,7 +491,8 @@ def api_attendance_recognize():
     if "file" not in request.files or request.files["file"].filename == "":
         return jsonify({"error": "Không nhận được frame ảnh từ camera."}), 400
 
-    mode = request.form.get("mode", "checkin").strip().lower()  # 'checkin' hoặc 'checkout'
+    mode = request.form.get("mode", "checkin").strip().lower()  # 'checkin', 'checkout', hoặc 'track'
+    is_track_only = (mode == "track" or request.form.get("track_only") == "1")
     location = request.form.get("location", "").strip() or "Văn phòng công ty"
     logged_emp_id = session.get("emp_id")
 
@@ -456,18 +503,27 @@ def api_attendance_recognize():
         return jsonify({"error": "Lỗi định dạng ảnh gửi lên."}), 400
 
     # ── Bước 1: Phát hiện khuôn mặt và điểm mốc bằng MTCNN ─────────────────────
-    boxes, probs, landmarks = mtcnn.detect(img, landmarks=True)
-    if boxes is None or len(boxes) == 0:
+    best_box, best_prob, best_lm = detect_primary_face(img)
+    if best_box is None:
         return jsonify({"matched": False, "box": None, "message": "Không tìm thấy khuôn mặt rõ ràng."}), 200
 
-    best_box = boxes[0]
-    best_lm = landmarks[0] if landmarks is not None and len(landmarks) > 0 else None
     box_coords = [int(v) for v in best_box]
+
+    # Nếu chỉ là chế độ bám dấu khuôn mặt ở Modal Admin (chưa có dữ liệu NV đó) -> trả về box ngay nếu không cần đối chiếu
+    if request.form.get("detect_only") == "1":
+        return jsonify({
+            "matched": False,
+            "face_detected": True,
+            "box": box_coords,
+            "prob": round(best_prob * 100, 1),
+            "message": "Đã phát hiện khuôn mặt",
+        }), 200
 
     # ── Bước 2: Kiểm tra Khuôn mặt sống (Face Anti-Spoofing / Liveness) ────────
     liveness_pct = 100.0
+    session_key = f"emp_{logged_emp_id}" if logged_emp_id else f"ip_{get_client_ip()}"
     if ENABLE_LIVENESS_CHECK:
-        liveness_res = liveness_detector.check_liveness(img, best_box, best_lm)
+        liveness_res = liveness_detector.check_liveness(img, best_box, best_lm, session_key=session_key)
         liveness_pct = liveness_res["liveness_pct"]
 
         if not liveness_res["is_live"]:
@@ -480,25 +536,9 @@ def api_attendance_recognize():
                 "details": liveness_res.get("details", {}),
             }), 200
 
-    # ── Bước 3: Trích xuất ArcFace embedding siêu tốc từ face crop ─────────────
-    w_img, h_img = img.size
-    x1 = max(0, box_coords[0])
-    y1 = max(0, box_coords[1])
-    x2 = min(w_img, box_coords[2])
-    y2 = min(h_img, box_coords[3])
-
-    if (x2 - x1) < 20 or (y2 - y1) < 20:
-        face_crop = img
-    else:
-        pad_x = int((x2 - x1) * 0.05)
-        pad_y = int((y2 - y1) * 0.05)
-        cx1 = max(0, x1 - pad_x)
-        cy1 = max(0, y1 - pad_y)
-        cx2 = min(w_img, x2 + pad_x)
-        cy2 = min(h_img, y2 + pad_y)
-        face_crop = img.crop((cx1, cy1, cx2, cy2))
-
-    query_emb = extract_embedding_from_crop(face_crop)
+    # ── Bước 3: Căn chỉnh khuôn mặt Affine 5 điểm mốc & Trích xuất ArcFace ────
+    aligned_face = align_face_5pts(img, best_lm, box_coords)
+    query_emb = extract_embedding_from_crop(aligned_face)
     if query_emb is None:
         return jsonify({"matched": False, "box": box_coords, "message": "Không thể trích xuất đặc trưng khuôn mặt."}), 200
 
@@ -569,6 +609,22 @@ def api_attendance_recognize():
 
     if is_matched:
         emp_id = best_emp["id"]
+        if is_track_only:
+            return jsonify({
+                "matched": True,
+                "track_only": True,
+                "box": box_coords,
+                "emp_code": best_emp["emp_code"],
+                "name": best_emp["name"],
+                "department": best_emp.get("department", ""),
+                "position": best_emp.get("position", ""),
+                "avatar_file": best_emp.get("avatar_file", ""),
+                "similarity": round(best_sim, 4),
+                "similarity_pct": round(best_sim * 100, 1),
+                "liveness_pct": liveness_pct,
+                "is_live": True,
+                "message": f"Đã xác thực khuôn mặt: {best_emp['name']} ({round(best_sim * 100, 1)}%)",
+            })
         check_type_req = "Ra ca" if mode == "checkout" else "Vào ca"
 
         # Kiểm tra trạng thái hôm nay
@@ -1290,25 +1346,19 @@ def api_submit_leave_request():
     except Exception:
         return jsonify({"error": "Không thể xử lý ảnh xác thực khuôn mặt."}), 400
 
-    boxes, probs, landmarks = mtcnn.detect(img, landmarks=True)
-    if boxes is None or len(boxes) == 0:
+    best_box, _, best_lm = detect_primary_face(img)
+    if best_box is None:
         return jsonify({"error": "Không phát hiện thấy khuôn mặt trong khung hình. Vui lòng nhìn rõ vào camera."}), 422
 
-    best_box = boxes[0]
-    best_lm = landmarks[0] if landmarks is not None and len(landmarks) > 0 else None
-
+    session_key = f"emp_{emp['id']}"
     if ENABLE_LIVENESS_CHECK:
-        liveness_res = liveness_detector.check_liveness(img, best_box, best_lm)
+        liveness_res = liveness_detector.check_liveness(img, best_box, best_lm, session_key=session_key)
         if not liveness_res["is_live"]:
             return jsonify({"error": f"Xác thực thất bại: {liveness_res['message']}"}), 422
 
-    w_img, h_img = img.size
     box_coords = [int(v) for v in best_box]
-    x1, y1 = max(0, box_coords[0]), max(0, box_coords[1])
-    x2, y2 = min(w_img, box_coords[2]), min(h_img, box_coords[3])
-    face_crop = img.crop((x1, y1, x2, y2)) if (x2 - x1) >= 20 and (y2 - y1) >= 20 else img
-
-    query_emb = extract_embedding_from_crop(face_crop)
+    aligned_face = align_face_5pts(img, best_lm, box_coords)
+    query_emb = extract_embedding_from_crop(aligned_face)
     if query_emb is None:
         return jsonify({"error": "Không thể trích xuất vector khuôn mặt."}), 422
 

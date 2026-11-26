@@ -1500,6 +1500,8 @@
                 <video id="modal-cam-video" autoplay playsinline muted></video>
 
                 <canvas id="modal-cam-canvas" hidden></canvas>
+                <!-- Canvas vẽ khung vuông di chuyển theo khuôn mặt khi quét đăng ký -->
+                <canvas id="modal-face-tracking-canvas" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:16;"></canvas>
 
                 <!-- Khung oval quét khuôn mặt -->
 
@@ -2051,7 +2053,7 @@
 
 
 
-  <script src="/static/js/admin.js?v=2.6"></script>
+  <script src="/static/js/admin.js?v=2.8"></script>
 
 </body>
 
