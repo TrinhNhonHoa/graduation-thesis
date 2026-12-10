@@ -16,8 +16,8 @@ let lastMatchedCode = null;
 let lastMatchedTime = 0;
 let popupHideTimer = null;
 
-// Chế độ chấm công hiện tại ('checkin' | 'checkout')
-let currentAttendanceMode = 'checkin';
+// Chế độ chấm công tự động thích nghi theo lịch làm việc ('auto')
+let currentAttendanceMode = 'auto';
 // Tọa độ / Vị trí GPS hiện tại
 let currentGpsLocation = 'Văn phòng Công ty (Mặc định)';
 // Tab hiện tại của cổng nhân viên ('attendance' | 'leave' | 'payroll')
@@ -28,9 +28,6 @@ const videoEl        = document.getElementById('kiosk-video');
 const canvasEl       = document.getElementById('kiosk-canvas');
 const camDot         = document.getElementById('cam-dot');
 const camStatusText  = document.getElementById('cam-status-text');
-const btnSwitchCam   = document.getElementById('btn-switch-camera');
-const btnToggleSound = document.getElementById('btn-toggle-sound');
-const soundIcon      = document.getElementById('sound-icon');
 const matchPopup     = document.getElementById('match-popup');
 const popupName      = document.getElementById('popup-name');
 const popupCode      = document.getElementById('popup-code');
@@ -49,9 +46,8 @@ const popupStatusPill      = document.getElementById('popup-status-pill');
 let cooldownHideTimer = null;
 const hudGuide       = document.getElementById('hud-guide');
 
-// Mode buttons & Today status
-const btnModeCheckin   = document.getElementById('btn-mode-checkin');
-const btnModeCheckout  = document.getElementById('btn-mode-checkout');
+// Auto status banner & Today status
+const autoModeBanner   = document.getElementById('auto-mode-banner');
 const todayCheckinEl   = document.getElementById('today-checkin-time');
 const todayCheckoutEl  = document.getElementById('today-checkout-time');
 const todayWorkHoursEl = document.getElementById('today-work-hours');
@@ -202,57 +198,90 @@ function setLocationDisplay(locText) {
   if (empLocDisplay) empLocDisplay.textContent = locText;
 }
 
-// ── Chuyển đổi Chế độ Check-in / Check-out ───────────────────────────────────
-function setAttendanceMode(mode) {
-  currentAttendanceMode = mode;
-  if (mode === 'checkout') {
-    if (btnModeCheckout) btnModeCheckout.className = 'mode-switch-btn active-checkout';
-    if (btnModeCheckin) btnModeCheckin.className = 'mode-switch-btn';
-    if (hudGuide) hudGuide.textContent = 'Đưa khuôn mặt vào khung hình để QUÉT RA CA (CHECK-OUT)';
+// ── Tự động cập nhật trạng thái Vào ca / Ra ca theo lịch làm việc ────────────
+function updateAutoAttendanceUI(hasCheckin, hasCheckout) {
+  if (!autoModeBanner) return;
+  if (hasCheckin && hasCheckout) {
+    autoModeBanner.style.background = '#eff6ff';
+    autoModeBanner.style.borderColor = '#bfdbfe';
+    autoModeBanner.style.color = '#1d4ed8';
+    autoModeBanner.textContent = 'Trạng thái hôm nay: Đã hoàn thành Vào ca & Ra ca';
+    if (hudGuide && currentEmpTab === 'attendance') {
+      hudGuide.textContent = 'Bạn đã hoàn thành chấm công Vào ca và Ra ca hôm nay';
+    }
+  } else if (hasCheckin) {
+    autoModeBanner.style.background = '#fffbeb';
+    autoModeBanner.style.borderColor = '#fde68a';
+    autoModeBanner.style.color = '#b45309';
+    autoModeBanner.textContent = 'Tự động ghi nhận lượt tiếp theo: Ra ca (Check-out)';
+    if (hudGuide && currentEmpTab === 'attendance') {
+      hudGuide.textContent = 'Đưa khuôn mặt vào khung hình để tự động ghi nhận RA CA (CHECK-OUT)';
+    }
   } else {
-    if (btnModeCheckin) btnModeCheckin.className = 'mode-switch-btn active-checkin';
-    if (btnModeCheckout) btnModeCheckout.className = 'mode-switch-btn';
-    if (hudGuide) hudGuide.textContent = 'Đưa khuôn mặt vào khung hình để QUÉT VÀO CA (CHECK-IN)';
+    autoModeBanner.style.background = '#ecfdf5';
+    autoModeBanner.style.borderColor = '#a7f3d0';
+    autoModeBanner.style.color = '#047857';
+    autoModeBanner.textContent = 'Tự động ghi nhận lượt hiện tại: Vào ca (Check-in)';
+    if (hudGuide && currentEmpTab === 'attendance') {
+      hudGuide.textContent = 'Đưa khuôn mặt vào khung hình để tự động ghi nhận VÀO CA (CHECK-IN)';
+    }
   }
 }
 
-if (btnModeCheckin) btnModeCheckin.addEventListener('click', () => setAttendanceMode('checkin'));
-if (btnModeCheckout) btnModeCheckout.addEventListener('click', () => setAttendanceMode('checkout'));
+function syncAutoBannerFromDom() {
+  const hasIn = todayCheckinEl && todayCheckinEl.textContent.trim() !== '—';
+  const hasOut = todayCheckoutEl && todayCheckoutEl.textContent.trim() !== '—';
+  updateAutoAttendanceUI(hasIn, hasOut);
+}
 
 // ── Chuyển đổi Tab Cổng Nhân Viên ────────────────────────────────────────────
 const empTabBtns          = document.querySelectorAll('.emp-tab-btn');
 const empMainWorkspace    = document.getElementById('emp-main-workspace');
 const empPayrollWorkspace = document.getElementById('emp-payroll-workspace');
+const empProfileWorkspace = document.getElementById('emp-profile-workspace');
 const rightPanelAtt       = document.getElementById('right-panel-attendance');
 const rightPanelLeave     = document.getElementById('right-panel-leave');
 
-empTabBtns.forEach(btn => {
-  btn.addEventListener('click', () => {
-    empTabBtns.forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    currentEmpTab = btn.dataset.empTab;
+function switchEmpTab(tabName) {
+  empTabBtns.forEach(b => b.classList.toggle('active', b.dataset.empTab === tabName));
+  currentEmpTab = tabName;
 
-    if (currentEmpTab === 'payroll') {
-      if (empMainWorkspace) empMainWorkspace.classList.add('hidden');
-      if (empPayrollWorkspace) empPayrollWorkspace.classList.remove('hidden');
-      loadEmployeePayroll();
+  if (tabName === 'payroll') {
+    if (empMainWorkspace) empMainWorkspace.classList.add('hidden');
+    if (empProfileWorkspace) empProfileWorkspace.classList.add('hidden');
+    if (empPayrollWorkspace) empPayrollWorkspace.classList.remove('hidden');
+    loadEmployeePayroll();
+  } else if (tabName === 'profile') {
+    if (empMainWorkspace) empMainWorkspace.classList.add('hidden');
+    if (empPayrollWorkspace) empPayrollWorkspace.classList.add('hidden');
+    if (empProfileWorkspace) empProfileWorkspace.classList.remove('hidden');
+    loadEmployeeProfile();
+  } else {
+    if (empMainWorkspace) empMainWorkspace.classList.remove('hidden');
+    if (empPayrollWorkspace) empPayrollWorkspace.classList.add('hidden');
+    if (empProfileWorkspace) empProfileWorkspace.classList.add('hidden');
+
+    if (tabName === 'leave') {
+      if (rightPanelAtt) rightPanelAtt.classList.add('hidden');
+      if (rightPanelLeave) rightPanelLeave.classList.remove('hidden');
+      if (hudGuide) hudGuide.textContent = 'Nhìn thẳng vào camera khi bấm "Quét Mặt Xác Thực & Gửi Đơn"';
+      loadMyLeaveRequests();
     } else {
-      if (empMainWorkspace) empMainWorkspace.classList.remove('hidden');
-      if (empPayrollWorkspace) empPayrollWorkspace.classList.add('hidden');
-
-      if (currentEmpTab === 'leave') {
-        if (rightPanelAtt) rightPanelAtt.classList.add('hidden');
-        if (rightPanelLeave) rightPanelLeave.classList.remove('hidden');
-        if (hudGuide) hudGuide.textContent = 'Nhìn thẳng vào camera khi bấm "Quét Mặt Xác Thực & Gửi Đơn"';
-        loadMyLeaveRequests();
-      } else {
-        if (rightPanelAtt) rightPanelAtt.classList.remove('hidden');
-        if (rightPanelLeave) rightPanelLeave.classList.add('hidden');
-        setAttendanceMode(currentAttendanceMode);
-      }
+      if (rightPanelAtt) rightPanelAtt.classList.remove('hidden');
+      if (rightPanelLeave) rightPanelLeave.classList.add('hidden');
+      syncAutoBannerFromDom();
     }
-  });
+  }
+}
+
+empTabBtns.forEach(btn => {
+  btn.addEventListener('click', () => switchEmpTab(btn.dataset.empTab));
 });
+
+const headerProfilePill = document.getElementById('header-emp-profile-pill');
+if (headerProfilePill) {
+  headerProfilePill.addEventListener('click', () => switchEmpTab('profile'));
+}
 
 // ── Web Audio API: Âm thanh thông báo ───────────────────────────────────────
 let audioCtx = null;
@@ -355,8 +384,8 @@ async function captureAndRecognize() {
 
     const formData = new FormData();
     formData.append('file', blob, 'frame.jpg');
-    // Nếu đang ở tab Xin nghỉ phép, gửi mode = 'track' để bám dấu & nhận diện khuôn mặt liên tục mà không ghi chấm công
-    formData.append('mode', currentEmpTab === 'leave' ? 'track' : currentAttendanceMode);
+    // Nếu đang ở tab Xin nghỉ phép, gửi mode = 'track'; ngược lại gửi 'auto' để máy chủ tự động nhận biết Vào/Ra
+    formData.append('mode', currentEmpTab === 'leave' ? 'track' : 'auto');
     formData.append('location', currentGpsLocation);
 
     const res = await fetch('/api/attendance/recognize', {
@@ -528,6 +557,7 @@ function handleRecognitionResult(data) {
       cardStatusBadge.textContent = `${checkType}: ${attStatus}`;
       cardStatusBadge.style.color = isLateOrEarly ? '#f59e0b' : 'var(--success-light)';
     }
+    syncAutoBannerFromDom();
 
     clearTimeout(popupHideTimer);
     popupHideTimer = setTimeout(() => {
@@ -563,40 +593,7 @@ function handleRecognitionResult(data) {
   }
 }
 
-// ── Event Handlers Camera & Sound ───────────────────────────────────────────
-btnSwitchCam.addEventListener('click', () => {
-  currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
-  startCamera();
-});
-
-btnToggleSound.addEventListener('click', () => {
-  soundEnabled = !soundEnabled;
-  soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
-});
-
-const livenessPill = document.getElementById('liveness-status-pill');
-const livenessBadgeText = document.getElementById('liveness-badge-text');
-const livenessDot = document.getElementById('liveness-dot');
-
-if (livenessPill) {
-  livenessPill.addEventListener('click', async () => {
-    try {
-      const res = await fetch('/api/config/liveness', { method: 'POST' });
-      const data = await res.json();
-      if (data.enabled) {
-        livenessBadgeText.textContent = 'BẬT ✓';
-        livenessDot.style.background = '#06b6d4';
-        livenessDot.style.boxShadow = '0 0 8px #06b6d4';
-      } else {
-        livenessBadgeText.textContent = 'TẮT ✕';
-        livenessDot.style.background = '#94a3b8';
-        livenessDot.style.boxShadow = 'none';
-      }
-    } catch (e) {
-      console.warn('Toggle liveness error:', e);
-    }
-  });
-}
+// (Bảo mật: Đã vô hiệu hóa nút tắt Anti-Spoofing ở Cổng Nhân viên; chỉ Quản trị viên mới có quyền cấu hình)
 
 // ════════════════════════════════════════════════════════════════════════════
 // TAB 2: NỘP ĐƠN XIN NGHỈ PHÉP (TRƯỚC >= 3 NGÀY & QUÉT MẶT XÁC THỰC)
@@ -646,6 +643,19 @@ if (btnSubmitLeave) {
       leaveResult.innerHTML = '<span style="color:#ef4444;">⚠️ Vui lòng chọn ngày nghỉ và nhập lý do chi tiết.</span>';
       return;
     }
+    if (reason.length < 5 || reason.length > 500) {
+      leaveResult.innerHTML = '<span style="color:#ef4444;">⚠️ Lý do xin nghỉ phép phải từ 5 đến 500 ký tự.</span>';
+      return;
+    }
+    if (endDate < startDate) {
+      leaveResult.innerHTML = '<span style="color:#ef4444;">⚠️ Ngày kết thúc không được nhỏ hơn ngày bắt đầu.</span>';
+      return;
+    }
+    const leaveSpan = Math.round((new Date(endDate + 'T00:00:00') - new Date(startDate + 'T00:00:00')) / 86400000) + 1;
+    if (leaveSpan > 30) {
+      leaveResult.innerHTML = '<span style="color:#ef4444;">⚠️ Mỗi đơn xin nghỉ phép tối đa 30 ngày.</span>';
+      return;
+    }
 
     // Kiểm tra nhanh phía client: ngày nghỉ >= hôm nay + 3 ngày
     const today0 = new Date();
@@ -665,7 +675,7 @@ if (btnSubmitLeave) {
     }
 
     btnSubmitLeave.disabled = true;
-    btnSubmitLeave.innerHTML = '<span>⏳ Đang quét mặt xác thực & gửi đơn...</span>';
+    btnSubmitLeave.innerHTML = '<span>Đang quét mặt xác thực & gửi đơn...</span>';
     leaveResult.innerHTML = '';
 
     try {
@@ -684,17 +694,17 @@ if (btnSubmitLeave) {
 
       if (res.ok && data.success) {
         playSuccessBeep();
-        leaveResult.innerHTML = `<div style="padding:8px 12px;background:rgba(16,185,129,0.15);border:1px solid #10b981;border-radius:6px;color:#34d399;font-weight:600;">✓ ${data.message}</div>`;
+        leaveResult.innerHTML = `<div style="padding:8px 12px;background:rgba(16,185,129,0.15);border:1px solid #10b981;border-radius:6px;color:#059669;font-weight:600;">✓ ${data.message}</div>`;
         leaveReason.value = '';
         loadMyLeaveRequests();
       } else {
-        leaveResult.innerHTML = `<div style="padding:8px 12px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;border-radius:6px;color:#f87171;font-weight:600;">✕ ${data.error || 'Gửi đơn thất bại'}</div>`;
+        leaveResult.innerHTML = `<div style="padding:8px 12px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;border-radius:6px;color:#dc2626;font-weight:600;">✕ ${data.error || 'Gửi đơn thất bại'}</div>`;
       }
     } catch (e) {
       leaveResult.innerHTML = '<span style="color:#ef4444;">✕ Lỗi kết nối đến máy chủ.</span>';
     } finally {
       btnSubmitLeave.disabled = false;
-      btnSubmitLeave.innerHTML = '<span>📷 Quét Mặt Xác Thực & Gửi Đơn Xin Nghỉ</span>';
+      btnSubmitLeave.innerHTML = '<span>Quét Mặt Xác Thực & Gửi Đơn Xin Nghỉ</span>';
     }
   });
 }
@@ -722,8 +732,8 @@ async function loadMyLeaveRequests() {
         : `${r.leave_date} (${r.days_count || 1} ngày)`;
 
       const faceTag = r.face_verified
-        ? `<span style="color:#34d399;font-size:.72rem;font-weight:600;">✓ Đã xác thực FaceID (${r.face_similarity ? (r.face_similarity * 100).toFixed(1) + '%' : ''})</span>`
-        : `<span style="color:#fbbf24;font-size:.72rem;font-weight:600;">🛡️ Quản lý đăng ký (Trường hợp đặc biệt)</span>`;
+        ? `<span style="color:#059669;font-size:.72rem;font-weight:600;">✓ Đã xác thực FaceID (${r.face_similarity ? (r.face_similarity * 100).toFixed(1) + '%' : ''})</span>`
+        : `<span style="color:#b45309;font-size:.72rem;font-weight:600;">🛡️ Quản lý đăng ký (Trường hợp đặc biệt)</span>`;
 
       return `
         <div style="background:var(--bg-card-2);padding:.65rem .8rem;border-radius:.45rem;border:1px solid var(--border);font-size:.82rem;">
@@ -736,7 +746,7 @@ async function loadMyLeaveRequests() {
             <span style="font-size:.72rem;color:var(--text-muted);">Ngày nộp: ${r.request_date}</span>
             ${faceTag}
           </div>
-          ${r.note ? `<div style="color:#93c5fd;font-size:.75rem;margin-top:3px;">💬 Quản lý phản hồi: ${r.note}</div>` : ''}
+          ${r.note ? `<div style="color:#0369a1;font-size:.75rem;margin-top:3px;">💬 Quản lý phản hồi: ${r.note}</div>` : ''}
         </div>
       `;
     }).join('');
@@ -803,15 +813,15 @@ async function loadEmployeePayroll() {
       empPayrollLogsTbody.innerHTML = logs.map(l => {
         const isLate = (l.status && (l.status.includes('Đi trễ') || l.status.includes('Đi muộn') || l.status.includes('Về sớm')));
         const badgeStyle = isLate
-          ? 'background:rgba(245,158,11,0.18);color:#fbbf24;border:1px solid rgba(245,158,11,0.4);'
-          : 'background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(16,185,129,0.4);';
+          ? 'background:rgba(245,158,11,0.18);color:#b45309;border:1px solid rgba(245,158,11,0.4);'
+          : 'background:rgba(16,185,129,0.18);color:#059669;border:1px solid rgba(16,185,129,0.4);';
 
         return `
           <tr>
             <td><strong>${l.date}</strong></td>
             <td>${l.shift_name || 'Ca chuẩn'}</td>
-            <td style="color:#34d399;font-weight:700;">${l.time || '—'}</td>
-            <td style="color:#fbbf24;font-weight:700;">${l.check_out_time || '<span class="text-muted">Chưa check-out</span>'}</td>
+            <td style="color:#059669;font-weight:700;">${l.time || '—'}</td>
+            <td style="color:#b45309;font-weight:700;">${l.check_out_time || '<span class="text-muted">Chưa check-out</span>'}</td>
             <td><strong>${l.work_hours ? l.work_hours + ' giờ' : '—'}</strong></td>
             <td style="font-size:0.8rem;color:var(--text-secondary);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${l.location || ''}">
               📍 ${l.location || 'Văn phòng'}
@@ -824,9 +834,158 @@ async function loadEmployeePayroll() {
   } catch (err) {
     console.warn('Payroll error:', err);
     if (empPayrollLogsTbody) {
-      empPayrollLogsTbody.innerHTML = `<tr><td colspan="7" class="td-empty" style="color:#f87171;">${err.message || 'Lỗi tải dữ liệu bảng lương.'}</td></tr>`;
+      empPayrollLogsTbody.innerHTML = `<tr><td colspan="7" class="td-empty" style="color:#dc2626;">${err.message || 'Lỗi tải dữ liệu bảng lương.'}</td></tr>`;
     }
   }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// TAB 4: HỒ SƠ CÁ NHÂN (THÔNG TIN, ĐỔI MẬT KHẨU, LƯƠNG & LỊCH SỬ CHẤM CÔNG)
+// ════════════════════════════════════════════════════════════════════════════
+const profMonthInput   = document.getElementById('prof-month-input');
+const btnProfLoadMonth = document.getElementById('btn-prof-load-month');
+const profLogsTbody    = document.getElementById('prof-logs-tbody');
+const changePwForm     = document.getElementById('emp-change-pw-form');
+const profPwMsg        = document.getElementById('prof-pw-msg');
+let lastProfileData    = null;
+
+if (profMonthInput) {
+  profMonthInput.value = new Date().toISOString().substring(0, 7);
+}
+if (btnProfLoadMonth) {
+  btnProfLoadMonth.addEventListener('click', loadEmployeeProfile);
+}
+
+const btnProfGotoPayroll = document.getElementById('btn-prof-goto-payroll');
+if (btnProfGotoPayroll) {
+  btnProfGotoPayroll.addEventListener('click', () => switchEmpTab('payroll'));
+}
+
+const btnProfPrintPayslip = document.getElementById('btn-prof-print-payslip');
+if (btnProfPrintPayslip) {
+  btnProfPrintPayslip.addEventListener('click', () => {
+    if (!lastProfileData || !lastProfileData.payroll) {
+      alert('Chưa có dữ liệu bảng lương tháng này để in phiếu lương.');
+      return;
+    }
+    const e = lastProfileData.employee;
+    const p = lastProfileData.payroll;
+    const m = lastProfileData.month;
+    const win = window.open('', '_blank', 'width=760,height=620');
+    if (!win) return;
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Phiếu Lương ${e.emp_code} - ${m}</title>
+      <style>body{font-family:'Segoe UI',Arial,sans-serif;padding:28px;color:#0f172a;}
+      h2{margin:0 0 4px;text-align:center;} .sub{text-align:center;color:#475569;margin-bottom:20px;font-size:13px;}
+      table{width:100%;border-collapse:collapse;margin-top:12px;} td,th{border:1px solid #cbd5e1;padding:9px 12px;font-size:14px;}
+      th{background:#f1f5f9;text-align:left;width:45%;} .net{background:#ecfdf5;font-weight:800;color:#047857;font-size:16px;}</style></head>
+      <body><h2>PHIẾU LƯƠNG CÁ NHÂN THÁNG ${m}</h2><div class="sub">Hệ thống Chấm công FaceID & Quản trị Nhân sự</div>
+      <table>
+        <tr><th>Mã nhân viên / Họ tên</th><td><strong>${e.emp_code}</strong> — ${e.name}</td></tr>
+        <tr><th>Phòng ban / Chức vụ</th><td>${e.department} · ${e.position}</td></tr>
+        <tr><th>Lương cơ bản (26 công chuẩn)</th><td>${formatVND(p.base_salary)} (Đơn giá: ${formatVND(p.daily_wage)}/ngày)</td></tr>
+        <tr><th>Số ngày đi làm thực tế</th><td>${p.present_days} ngày (Tổng giờ làm: ${p.total_work_hours || 0} giờ)</td></tr>
+        <tr><th>Nghỉ phép hưởng lương (đã duyệt)</th><td>${p.approved_leave_days} ngày (Tổng công hưởng lương: ${p.total_paid_days} ngày)</td></tr>
+        <tr><th>Số lần đi trễ / Khấu trừ</th><td>${p.late_count ?? p.late_days ?? 0} lần (-${formatVND(p.late_penalty)})</td></tr>
+        <tr><th>LƯƠNG THỰC NHẬN TẠM TÍNH</th><td class="net">${formatVND(p.net_salary)}</td></tr>
+      </table><script>window.onload=()=>window.print();<\/script></body></html>`);
+    win.document.close();
+  });
+}
+
+async function loadEmployeeProfile() {
+  const month = profMonthInput ? profMonthInput.value : new Date().toISOString().substring(0, 7);
+  if (profLogsTbody) {
+    profLogsTbody.innerHTML = '<tr><td colspan="6" class="td-empty">Đang tải hồ sơ & lịch sử chấm công...</td></tr>';
+  }
+  try {
+    const res = await fetch(`/api/employee/profile?month=${encodeURIComponent(month)}`);
+    if (!res.ok) throw new Error('Không thể tải hồ sơ cá nhân');
+    const data = await res.json();
+    lastProfileData = data;
+    const emp = data.employee;
+    const pay = data.payroll;
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt('prof-face-angles', emp.face_angles_count || 0);
+    setTxt('prof-dept', emp.department || 'Chưa phân bổ');
+    setTxt('prof-salary', formatVND(emp.base_salary));
+    setTxt('prof-leave-count', `${data.leave_count || 0} đơn`);
+
+    if (pay) {
+      setTxt('prof-pay-present', `${pay.present_days} ngày`);
+      setTxt('prof-pay-leave', `${pay.approved_leave_days} ngày`);
+      setTxt('prof-pay-late', `${pay.late_count ?? pay.late_days ?? 0} lần`);
+      setTxt('prof-pay-net', formatVND(pay.net_salary));
+    }
+
+    const logs = data.logs || [];
+    if (profLogsTbody) {
+      if (logs.length === 0) {
+        profLogsTbody.innerHTML = `<tr><td colspan="6" class="td-empty">Chưa có lượt chấm công nào trong tháng ${month}.</td></tr>`;
+      } else {
+        profLogsTbody.innerHTML = logs.map(l => {
+          const isLate = l.status && (l.status.includes('Đi trễ') || l.status.includes('Đi muộn') || l.status.includes('Về sớm'));
+          const badgeStyle = isLate
+            ? 'background:rgba(245,158,11,0.18);color:#b45309;border:1px solid rgba(245,158,11,0.4);'
+            : 'background:rgba(16,185,129,0.18);color:#059669;border:1px solid rgba(16,185,129,0.4);';
+          return `<tr>
+            <td><strong>${l.date}</strong></td>
+            <td style="color:#059669;font-weight:700;">${l.time || '—'}</td>
+            <td style="color:#b45309;font-weight:700;">${l.check_out_time || '—'}</td>
+            <td><strong>${l.work_hours ? l.work_hours + 'g' : '—'}</strong></td>
+            <td style="font-size:0.78rem;color:var(--text-secondary);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${l.location || ''}">📍 ${l.location || 'Văn phòng'}</td>
+            <td><span style="padding:2px 8px;border-radius:999px;font-size:0.74rem;font-weight:700;${badgeStyle}">${l.status || 'Đúng giờ'}</span></td>
+          </tr>`;
+        }).join('');
+      }
+    }
+  } catch (err) {
+    if (profLogsTbody) {
+      profLogsTbody.innerHTML = `<tr><td colspan="6" class="td-empty" style="color:#dc2626;">${err.message || 'Lỗi tải dữ liệu.'}</td></tr>`;
+    }
+  }
+}
+
+if (changePwForm) {
+  changePwForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const curPw = document.getElementById('prof-cur-pw').value;
+    const newPw = document.getElementById('prof-new-pw').value;
+    const confPw = document.getElementById('prof-confirm-pw').value;
+    const btn = document.getElementById('btn-submit-change-pw');
+
+    if (newPw.length < 6) {
+      profPwMsg.innerHTML = '<div style="color:#dc2626;font-weight:600;">✕ Mật khẩu mới phải có ít nhất 6 ký tự.</div>';
+      return;
+    }
+    if (newPw !== confPw) {
+      profPwMsg.innerHTML = '<div style="color:#dc2626;font-weight:600;">✕ Xác nhận mật khẩu mới không trùng khớp.</div>';
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Đang cập nhật...';
+    profPwMsg.innerHTML = '';
+    try {
+      const res = await fetch('/api/employee/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password: curPw, new_password: newPw, confirm_password: confPw })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        profPwMsg.innerHTML = `<div style="padding:8px 10px;background:#ecfdf5;border:1px solid #10b981;border-radius:6px;color:#047857;font-weight:600;">✓ ${data.message}</div>`;
+        changePwForm.reset();
+      } else {
+        profPwMsg.innerHTML = `<div style="padding:8px 10px;background:#fef2f2;border:1px solid #ef4444;border-radius:6px;color:#dc2626;font-weight:600;">✕ ${data.error || 'Đổi mật khẩu thất bại.'}</div>`;
+      }
+    } catch (err) {
+      profPwMsg.innerHTML = '<div style="color:#dc2626;">✕ Lỗi kết nối máy chủ.</div>';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Cập Nhật Mật Khẩu';
+    }
+  });
 }
 
 // ── Khởi động ứng dụng Cổng Nhân Viên ───────────────────────────────────────
@@ -834,7 +993,5 @@ window.addEventListener('DOMContentLoaded', () => {
   initGeolocation();
   startCamera();
   // Nếu hôm nay đã có giờ Check-in nhưng chưa có giờ Check-out thì gợi ý chuyển sang chế độ Check-out
-  if (todayCheckinEl && todayCheckinEl.textContent.trim() !== '—' && todayCheckoutEl && todayCheckoutEl.textContent.trim() === '—') {
-    setAttendanceMode('checkout');
-  }
+  syncAutoBannerFromDom();
 });

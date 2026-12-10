@@ -17,6 +17,7 @@ Gồm 2 luồng phân quyền riêng biệt:
 import csv
 import io
 import os
+import re
 import sys
 import time
 from datetime import datetime, timedelta
@@ -78,9 +79,93 @@ ATTENDANCE_COOLDOWN_SEC = 180  # Cooldown 3 phút (180s) tránh quét lặp cùn
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.secret_key = "faceid_secure_system_key_2026_rf92"
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB
+app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.jinja_env.auto_reload = True
 
 # Khởi tạo cơ sở dữ liệu
 database.init_db()
+
+# ── Ràng buộc đầu vào (Input Validation Helpers) & Chống Brute-force ─────────
+EMP_CODE_RE = re.compile(r"^[A-Z0-9_-]{3,20}$")
+TIME_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$")
+ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_BASE_SALARY_VND = 500_000_000
+MAX_LATE_PENALTY_VND = 5_000_000
+MAX_LEAVE_DAYS = 30
+
+# Rate limit đăng nhập sai: tối đa 5 lần trong 5 phút -> khóa 2 phút
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_WINDOW_SEC = 300
+LOGIN_LOCK_SEC = 120
+_login_attempts = {}  # {key: {"fails": [timestamps], "locked_until": float}}
+
+
+def _check_login_rate_limit(scope: str, identifier: str, ip_addr: str) -> tuple[bool, int]:
+    """Trả về (is_locked, remaining_seconds)."""
+    key = f"{scope}:{ip_addr}:{identifier.lower()}"
+    now = time.time()
+    rec = _login_attempts.get(key)
+    if not rec:
+        return False, 0
+    if rec.get("locked_until", 0) > now:
+        return True, int(rec["locked_until"] - now) + 1
+    return False, 0
+
+
+def _record_login_failure(scope: str, identifier: str, ip_addr: str) -> int:
+    """Ghi nhận 1 lần đăng nhập sai; trả về số lần còn lại trước khi khóa."""
+    key = f"{scope}:{ip_addr}:{identifier.lower()}"
+    now = time.time()
+    rec = _login_attempts.setdefault(key, {"fails": [], "locked_until": 0.0})
+    rec["fails"] = [t for t in rec["fails"] if now - t <= LOGIN_WINDOW_SEC]
+    rec["fails"].append(now)
+    if len(rec["fails"]) >= LOGIN_MAX_ATTEMPTS:
+        rec["locked_until"] = now + LOGIN_LOCK_SEC
+        rec["fails"] = []
+        return 0
+    return LOGIN_MAX_ATTEMPTS - len(rec["fails"])
+
+
+def _clear_login_failures(scope: str, identifier: str, ip_addr: str):
+    key = f"{scope}:{ip_addr}:{identifier.lower()}"
+    _login_attempts.pop(key, None)
+
+
+def _is_allowed_image_file(file_storage) -> bool:
+    if not file_storage or not file_storage.filename:
+        return False
+    ext = Path(file_storage.filename).suffix.lower()
+    # Cho phép blob camera không đuôi hoặc đúng đuôi ảnh hợp lệ
+    return ext in ALLOWED_IMAGE_EXTS or ext == ""
+
+
+def _parse_time_to_seconds(t_str: str):
+    if not t_str or not TIME_HHMM_RE.match(t_str):
+        return None
+    parts = [int(x) for x in t_str.split(":")]
+    hh, mm = parts[0], parts[1]
+    ss = parts[2] if len(parts) == 3 else 0
+    return hh * 3600 + mm * 60 + ss
+
+
+def _validate_shift_payload(shift_name: str, start_time: str, end_time: str, grace_raw, exclude_id=None):
+    if not shift_name or len(shift_name) < 2 or len(shift_name) > 80:
+        return "Tên ca làm việc phải từ 2 đến 80 ký tự.", None
+    if database.is_duplicate_shift_name(shift_name, exclude_id=exclude_id):
+        return f"Tên ca làm việc '{shift_name}' đã tồn tại.", None
+    t_start = _parse_time_to_seconds(start_time)
+    t_end = _parse_time_to_seconds(end_time)
+    if t_start is None or t_end is None:
+        return "Giờ bắt đầu và giờ kết thúc phải đúng định dạng HH:MM (VD: 08:00).", None
+    if t_end <= t_start:
+        return "Giờ kết thúc ca phải lớn hơn giờ bắt đầu ca.", None
+    try:
+        grace = int(grace_raw)
+    except (TypeError, ValueError):
+        return "Thời gian dung sai đi muộn phải là số nguyên.", None
+    if grace < 0 or grace > 120:
+        return "Thời gian dung sai đi muộn phải nằm trong khoảng 0 – 120 phút.", None
+    return None, grace
 
 # ── Khởi tạo module chống giả mạo khuôn mặt (Face Anti-Spoofing / Liveness) ──
 from src.utils.liveness import liveness_detector
@@ -336,8 +421,13 @@ def api_employee_login():
     if not emp_code or not password:
         return jsonify({"error": "Vui lòng nhập đầy đủ Mã nhân viên và Mật khẩu."}), 400
 
+    locked, wait_sec = _check_login_rate_limit("emp", emp_code, ip_addr)
+    if locked:
+        return jsonify({"error": f"Đăng nhập sai quá {LOGIN_MAX_ATTEMPTS} lần. Vui lòng thử lại sau {wait_sec} giây."}), 429
+
     emp = database.verify_employee(emp_code, password)
     if not emp:
+        remaining = _record_login_failure("emp", emp_code, ip_addr)
         database.log_login_event(
             user_type="employee",
             user_id=None,
@@ -348,7 +438,10 @@ def api_employee_login():
             user_agent=ua,
             status="Thất bại (Sai mã NV hoặc mật khẩu)",
         )
-        return jsonify({"error": "Sai Mã nhân viên hoặc Mật khẩu."}), 401
+        hint = f" (Còn {remaining} lần thử)" if remaining > 0 else f" (Tạm khóa {LOGIN_LOCK_SEC} giây)"
+        return jsonify({"error": f"Sai Mã nhân viên hoặc Mật khẩu.{hint}"}), 401
+
+    _clear_login_failures("emp", emp_code, ip_addr)
 
     session["emp_id"] = emp["id"]
     session["emp_code"] = emp["emp_code"]
@@ -421,8 +514,13 @@ def api_admin_login():
     if not username or not password:
         return jsonify({"error": "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu."}), 400
 
+    locked, wait_sec = _check_login_rate_limit("admin", username, ip_addr)
+    if locked:
+        return jsonify({"error": f"Đăng nhập sai quá {LOGIN_MAX_ATTEMPTS} lần. Vui lòng thử lại sau {wait_sec} giây."}), 429
+
     admin = database.verify_admin(username, password)
     if not admin:
+        remaining = _record_login_failure("admin", username, ip_addr)
         database.log_login_event(
             user_type="admin",
             user_id=None,
@@ -433,7 +531,10 @@ def api_admin_login():
             user_agent=ua,
             status="Thất bại (Sai mật khẩu)",
         )
-        return jsonify({"error": "Sai tên đăng nhập hoặc mật khẩu quản trị."}), 401
+        hint = f" (Còn {remaining} lần thử)" if remaining > 0 else f" (Tạm khóa {LOGIN_LOCK_SEC} giây)"
+        return jsonify({"error": f"Sai tên đăng nhập hoặc mật khẩu quản trị.{hint}"}), 401
+
+    _clear_login_failures("admin", username, ip_addr)
 
     session["admin_id"] = admin["id"]
     session["admin_name"] = admin["full_name"]
@@ -625,28 +726,17 @@ def api_attendance_recognize():
                 "is_live": True,
                 "message": f"Đã xác thực khuôn mặt: {best_emp['name']} ({round(best_sim * 100, 1)}%)",
             })
-        check_type_req = "Ra ca" if mode == "checkout" else "Vào ca"
-
-        # Kiểm tra trạng thái hôm nay
+        # Kiểm tra trạng thái hôm nay để TỰ ĐỘNG thích nghi Vào ca / Ra ca theo lịch làm việc
         today_log = database.get_today_attendance(emp_id)
 
-        # Nếu chọn Check-out nhưng hôm nay chưa Check-in
-        if mode == "checkout" and not today_log:
-            return jsonify({
-                "matched": False,
-                "box": box_coords,
-                "message": "Bạn chưa chấm công Vào ca (Check-in) hôm nay! Vui lòng chọn Chấm công Vào ca trước.",
-            })
-
-        # Nếu đã Check-out rồi mà bấm Check-out tiếp trong 3 phút
-        cooldown_key = (emp_id, mode)
+        # Kiểm tra cooldown 180s theo từng nhân viên (tránh quét lặp liên tục hoặc vừa vào ca đã ra ca ngay)
+        cooldown_key = emp_id
         last_time = last_attendance_time.get(cooldown_key, 0)
         time_since = now_ts - last_time
         in_cooldown = time_since < ATTENDANCE_COOLDOWN_SEC
         cooldown_rem = max(0, int(ATTENDANCE_COOLDOWN_SEC - time_since))
 
         if in_cooldown:
-            action_label = "Check-out Ra ca" if mode == "checkout" else "Check-in Vào ca"
             return jsonify({
                 "matched": True,
                 "already_checked_in": True,
@@ -666,11 +756,11 @@ def api_attendance_recognize():
                 "logged": False,
                 "cooldown_remaining": cooldown_rem,
                 "today_log": today_log,
-                "message": f"Bạn vừa {action_label} rồi! Vui lòng không quét lại liên tục (chờ {cooldown_rem}s).",
+                "message": f"Bạn vừa chấm công rồi! Vui lòng không quét lại liên tục (chờ {cooldown_rem}s).",
             })
 
-        # Nếu chọn Check-in nhưng hôm nay đã Check-in rồi (ngoài 3 phút) -> báo đã check-in, gợi ý chuyển sang Check-out
-        if mode == "checkin" and today_log and not today_log.get("check_out_time"):
+        # Nếu hôm nay đã hoàn thành đủ cả Vào ca và Ra ca -> báo đã hoàn tất
+        if today_log and today_log.get("check_out_time"):
             return jsonify({
                 "matched": True,
                 "already_checked_in": True,
@@ -684,14 +774,17 @@ def api_attendance_recognize():
                 "similarity_pct": round(best_sim * 100, 1),
                 "liveness_pct": liveness_pct,
                 "is_live": True,
-                "time": today_log["time"],
+                "time": today_log["check_out_time"],
                 "date": now_dt.strftime("%d/%m/%Y"),
                 "location": today_log.get("location", location),
                 "logged": False,
                 "cooldown_remaining": 0,
                 "today_log": today_log,
-                "message": f"Bạn đã Check-in Vào ca lúc {today_log['time']} ({today_log['status']}). Hãy chọn 'Quét Mặt Check-out' khi tan ca!",
+                "message": f"Bạn đã hoàn thành chấm công hôm nay (Vào: {today_log['time']} · Ra: {today_log['check_out_time']}).",
             })
+
+        # Tự động quyết định Vào ca (nếu chưa có bản ghi hôm nay) hoặc Ra ca (nếu đã vào ca)
+        check_type_req = "Ra ca" if today_log else "Vào ca"
 
         # Ghi nhận Check-in hoặc Check-out kèm Vị trí & Ca làm
         log_data = database.log_attendance(
@@ -760,6 +853,8 @@ def api_attendance_recognize():
 def api_toggle_liveness():
     global ENABLE_LIVENESS_CHECK
     if request.method == "POST":
+        if not session.get("admin_logged_in"):
+            return jsonify({"error": "Chỉ Người quản lý mới có quyền thay đổi cấu hình chống giả mạo."}), 403
         data = request.get_json(silent=True) or {}
         if "enabled" in data:
             ENABLE_LIVENESS_CHECK = bool(data["enabled"])
@@ -801,6 +896,18 @@ def api_add_employee():
     if not emp_code or not name:
         return jsonify({"error": "Vui lòng nhập Mã nhân viên và Họ tên."}), 400
 
+    if not EMP_CODE_RE.match(emp_code):
+        return jsonify({"error": "Mã nhân viên chỉ gồm chữ in hoa, số, gạch ngang/gạch dưới (3–20 ký tự, không khoảng trắng)."}), 400
+
+    if len(name) < 2 or len(name) > 100:
+        return jsonify({"error": "Họ và tên phải từ 2 đến 100 ký tự."}), 400
+
+    if len(password) < 6 or len(password) > 64:
+        return jsonify({"error": "Mật khẩu nhân viên phải từ 6 đến 64 ký tự."}), 400
+
+    if base_salary < 0 or base_salary > MAX_BASE_SALARY_VND:
+        return jsonify({"error": f"Lương cơ bản phải nằm trong khoảng 0 – {MAX_BASE_SALARY_VND:,} VNĐ.".replace(",", ".")}), 400
+
     if database.get_employee_by_code(emp_code):
         return jsonify({"error": f"Mã nhân viên '{emp_code}' đã tồn tại trong hệ thống."}), 400
 
@@ -808,6 +915,9 @@ def api_add_employee():
     single_avatar = request.files.get("avatar") or request.files.get("file") or request.files.get("file_front")
     file_left = request.files.get("file_left")
     file_right = request.files.get("file_right")
+
+    if single_avatar and single_avatar.filename and not _is_allowed_image_file(single_avatar):
+        return jsonify({"error": "Ảnh tải lên chỉ hỗ trợ định dạng JPG, JPEG, PNG hoặc WEBP."}), 400
 
     extracted = []
 
@@ -919,10 +1029,21 @@ def api_update_employee(emp_id):
         try:
             base_salary_val = float(base_salary_str)
         except Exception:
-            pass
+            return jsonify({"error": "Lương cơ bản không hợp lệ."}), 400
+        if base_salary_val < 0 or base_salary_val > MAX_BASE_SALARY_VND:
+            return jsonify({"error": f"Lương cơ bản phải nằm trong khoảng 0 – {MAX_BASE_SALARY_VND:,} VNĐ.".replace(",", ".")}), 400
 
     if not emp_code or not name:
         return jsonify({"error": "Vui lòng nhập Mã nhân viên và Họ tên."}), 400
+
+    if not EMP_CODE_RE.match(emp_code):
+        return jsonify({"error": "Mã nhân viên chỉ gồm chữ in hoa, số, gạch ngang/gạch dưới (3–20 ký tự, không khoảng trắng)."}), 400
+
+    if len(name) < 2 or len(name) > 100:
+        return jsonify({"error": "Họ và tên phải từ 2 đến 100 ký tự."}), 400
+
+    if password and (len(password) < 6 or len(password) > 64):
+        return jsonify({"error": "Mật khẩu mới phải từ 6 đến 64 ký tự."}), 400
 
     existing = database.get_employee_by_code(emp_code)
     if existing and existing["id"] != emp_id:
@@ -933,6 +1054,8 @@ def api_update_employee(emp_id):
 
     upload_file = request.files.get("file") or request.files.get("avatar")
     if upload_file and upload_file.filename != "":
+        if not _is_allowed_image_file(upload_file):
+            return jsonify({"error": "Ảnh tải lên chỉ hỗ trợ định dạng JPG, JPEG, PNG hoặc WEBP."}), 400
         try:
             img = Image.open(io.BytesIO(upload_file.read())).convert("RGB")
         except Exception:
@@ -1026,6 +1149,17 @@ def api_add_manual_attendance():
         return jsonify({"error": "Vui lòng chọn nhân viên."}), 400
 
     try:
+        d_val = datetime.strptime(date_str[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return jsonify({"error": "Định dạng ngày chấm công không hợp lệ (YYYY-MM-DD)."}), 400
+
+    if d_val > datetime.now().date():
+        return jsonify({"error": "Không thể chấm công thủ công cho ngày trong tương lai."}), 400
+
+    if _parse_time_to_seconds(time_str) is None:
+        return jsonify({"error": "Định dạng giờ chấm công không hợp lệ (HH:MM hoặc HH:MM:SS)."}), 400
+
+    try:
         new_id = database.add_manual_attendance(
             emp_id=int(emp_id),
             date_str=date_str,
@@ -1047,9 +1181,26 @@ def api_update_attendance_log(log_id):
     check_type = data.get("check_type", "Vào ca").strip()
     status = data.get("status", "Đúng giờ").strip()
     note = data.get("note", "").strip()
-    date_val = data.get("date")
-    time_val = data.get("time")
-    check_out_time = data.get("check_out_time")
+    date_val = (data.get("date") or "").strip() or None
+    time_val = (data.get("time") or "").strip() or None
+    check_out_time = (data.get("check_out_time") or "").strip() or None
+
+    if date_val:
+        try:
+            d_obj = datetime.strptime(date_val[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return jsonify({"error": "Định dạng ngày không hợp lệ (YYYY-MM-DD)."}), 400
+        if d_obj > datetime.now().date():
+            return jsonify({"error": "Không thể cập nhật chấm công sang ngày trong tương lai."}), 400
+
+    t_in_sec = _parse_time_to_seconds(time_val) if time_val else None
+    t_out_sec = _parse_time_to_seconds(check_out_time) if check_out_time else None
+    if time_val and t_in_sec is None:
+        return jsonify({"error": "Định dạng giờ vào không hợp lệ (HH:MM hoặc HH:MM:SS)."}), 400
+    if check_out_time and t_out_sec is None:
+        return jsonify({"error": "Định dạng giờ ra không hợp lệ (HH:MM hoặc HH:MM:SS)."}), 400
+    if t_in_sec is not None and t_out_sec is not None and t_out_sec < t_in_sec:
+        return jsonify({"error": "Giờ ra (Check-out) phải lớn hơn hoặc bằng giờ vào (Check-in)."}), 400
 
     database.update_attendance_log(
         log_id=log_id,
@@ -1151,13 +1302,15 @@ def api_get_shifts():
 @admin_required
 def api_add_shift():
     data = request.get_json(silent=True) or request.form
-    shift_name = data.get("shift_name", "").strip()
-    start_time = data.get("start_time", "").strip()
-    end_time = data.get("end_time", "").strip()
-    grace_minutes = int(data.get("grace_minutes", 15))
-    description = data.get("description", "").strip()
-    if not shift_name or not start_time or not end_time:
-        return jsonify({"error": "Vui lòng điền đủ tên ca, giờ bắt đầu và giờ kết thúc."}), 400
+    shift_name = (data.get("shift_name") or "").strip()
+    start_time = (data.get("start_time") or "").strip()
+    end_time = (data.get("end_time") or "").strip()
+    description = (data.get("description") or "").strip()
+    err_msg, grace_minutes = _validate_shift_payload(
+        shift_name, start_time, end_time, data.get("grace_minutes", 15)
+    )
+    if err_msg:
+        return jsonify({"error": err_msg}), 400
     new_id = database.add_shift(shift_name, start_time, end_time, grace_minutes, description)
     return jsonify({"success": True, "message": f"Đã thêm ca '{shift_name}'.", "id": new_id})
 
@@ -1166,14 +1319,16 @@ def api_add_shift():
 @admin_required
 def api_update_shift(shift_id):
     data = request.get_json(silent=True) or request.form
-    database.update_shift(
-        shift_id,
-        data.get("shift_name", "").strip(),
-        data.get("start_time", "").strip(),
-        data.get("end_time", "").strip(),
-        int(data.get("grace_minutes", 15)),
-        data.get("description", "").strip(),
+    shift_name = (data.get("shift_name") or "").strip()
+    start_time = (data.get("start_time") or "").strip()
+    end_time = (data.get("end_time") or "").strip()
+    description = (data.get("description") or "").strip()
+    err_msg, grace_minutes = _validate_shift_payload(
+        shift_name, start_time, end_time, data.get("grace_minutes", 15), exclude_id=shift_id
     )
+    if err_msg:
+        return jsonify({"error": err_msg}), 400
+    database.update_shift(shift_id, shift_name, start_time, end_time, grace_minutes, description)
     return jsonify({"success": True, "message": "Đã cập nhật ca làm việc."})
 
 
@@ -1316,23 +1471,30 @@ def api_submit_leave_request():
     if not leave_date or not reason:
         return jsonify({"error": "Vui lòng chọn ngày nghỉ và nhập lý do xin nghỉ phép."}), 400
 
+    if len(reason) < 5 or len(reason) > 500:
+        return jsonify({"error": "Lý do xin nghỉ phép phải từ 5 đến 500 ký tự."}), 400
+
     # Ràng buộc 1: Kiểm tra ngày nộp đơn phải trước ngày nghỉ ít nhất 3 ngày
     is_valid_date, delta_days, date_err_msg = database.validate_leave_advance_days(leave_date, min_days=3)
     if not is_valid_date:
         return jsonify({"error": date_err_msg}), 400
 
-    # Tính số ngày xin nghỉ
-    days_count = 1
+    # Tính số ngày xin nghỉ và chặn ngày kết thúc < ngày bắt đầu
     try:
         d_start = datetime.strptime(leave_date[:10], "%Y-%m-%d")
         d_end = datetime.strptime(end_leave_date[:10], "%Y-%m-%d")
-        if d_end < d_start:
-            end_leave_date = leave_date
-            days_count = 1
-        else:
-            days_count = (d_end - d_start).days + 1
-    except Exception:
-        days_count = 1
+    except ValueError:
+        return jsonify({"error": "Định dạng ngày nghỉ không hợp lệ (YYYY-MM-DD)."}), 400
+
+    if d_end < d_start:
+        return jsonify({"error": "Ngày kết thúc nghỉ không được nhỏ hơn ngày bắt đầu."}), 400
+
+    days_count = (d_end - d_start).days + 1
+    if days_count > MAX_LEAVE_DAYS:
+        return jsonify({"error": f"Mỗi đơn xin nghỉ phép tối đa {MAX_LEAVE_DAYS} ngày."}), 400
+
+    if database.has_overlapping_leave(emp["id"], leave_date[:10], end_leave_date[:10]):
+        return jsonify({"error": "Bạn đã có đơn nghỉ phép (Chờ duyệt/Đã duyệt) trùng khoảng ngày này."}), 400
 
     # Ràng buộc 2: Bắt buộc Quét mặt xác thực khi nộp đơn
     if "file" not in request.files or request.files["file"].filename == "":
@@ -1439,6 +1601,9 @@ def api_admin_create_leave_request():
     if not leave_date or not reason:
         return jsonify({"error": "Vui lòng chọn ngày nghỉ và nhập lý do trường hợp đặc biệt."}), 400
 
+    if len(reason) < 5 or len(reason) > 500:
+        return jsonify({"error": "Lý do nghỉ phép phải từ 5 đến 500 ký tự."}), 400
+
     try:
         d_start = datetime.strptime(leave_date[:10], "%Y-%m-%d")
         d_end = datetime.strptime(end_leave_date[:10], "%Y-%m-%d")
@@ -1449,6 +1614,11 @@ def api_admin_create_leave_request():
         return jsonify({"error": "Ngày kết thúc không được nhỏ hơn ngày bắt đầu."}), 400
 
     days_count = (d_end - d_start).days + 1
+    if days_count > MAX_LEAVE_DAYS:
+        return jsonify({"error": f"Mỗi đơn nghỉ phép tối đa {MAX_LEAVE_DAYS} ngày."}), 400
+
+    if database.has_overlapping_leave(emp["id"], leave_date[:10], end_leave_date[:10]):
+        return jsonify({"error": f"Nhân viên {emp['name']} đã có đơn nghỉ phép trùng khoảng ngày này."}), 400
     new_id = database.add_admin_leave_request(
         emp_id=emp["id"],
         emp_code=emp["emp_code"],
@@ -1500,8 +1670,14 @@ def api_review_leave_request(request_id):
 def api_admin_get_login_logs():
     user_type = request.args.get("user_type", "all")
     date_val = request.args.get("date", "").strip()
+    emp_code = request.args.get("emp_code", "").strip()
     limit = int(request.args.get("limit", 200))
-    logs = database.get_login_logs(limit=limit, user_type=user_type, date_val=date_val or None)
+    logs = database.get_login_logs(
+        limit=limit,
+        user_type=user_type,
+        date_val=date_val or None,
+        emp_code=emp_code or None,
+    )
     return jsonify({"logs": logs, "count": len(logs)})
 
 
@@ -1515,6 +1691,8 @@ def api_admin_get_payroll():
         "month": month_str,
         "count": len(payroll_list),
         "late_penalty_vnd": database.get_late_penalty_vnd(),
+        "standard_work_days": database.get_standard_work_days(),
+        "paid_holidays": database.get_paid_holidays(month_str),
     })
 
 
@@ -1524,24 +1702,98 @@ def api_admin_payroll_settings():
     if request.method == "GET":
         return jsonify({
             "late_penalty_vnd": database.get_late_penalty_vnd(),
-            "standard_work_days": database.STANDARD_WORK_DAYS,
+            "standard_work_days": database.get_standard_work_days(),
         })
 
     data = request.get_json(silent=True) or request.form
-    raw_val = data.get("late_penalty_vnd")
-    try:
-        amount = int(float(raw_val))
-    except (TypeError, ValueError):
-        return jsonify({"error": "Số tiền phạt đi trễ không hợp lệ."}), 400
+    updated_msgs = []
+    saved_penalty = database.get_late_penalty_vnd()
+    saved_std_days = database.get_standard_work_days()
 
-    if amount < 0:
-        return jsonify({"error": "Số tiền phạt đi trễ không được âm."}), 400
+    if "late_penalty_vnd" in data and data.get("late_penalty_vnd") not in (None, ""):
+        try:
+            amount = int(float(data.get("late_penalty_vnd")))
+        except (TypeError, ValueError):
+            return jsonify({"error": "Số tiền phạt đi trễ không hợp lệ."}), 400
+        if amount < 0 or amount > MAX_LATE_PENALTY_VND:
+            return jsonify({"error": f"Số tiền phạt đi trễ phải nằm trong khoảng 0 – {MAX_LATE_PENALTY_VND:,} đ/lần.".replace(",", ".")}), 400
+        saved_penalty = database.set_late_penalty_vnd(amount)
+        updated_msgs.append(f"mức phạt đi trễ {saved_penalty:,} đ/lần".replace(",", "."))
 
-    saved = database.set_late_penalty_vnd(amount)
+    if "standard_work_days" in data and data.get("standard_work_days") not in (None, ""):
+        try:
+            std_days = int(float(data.get("standard_work_days")))
+        except (TypeError, ValueError):
+            return jsonify({"error": "Số ngày công chuẩn không hợp lệ."}), 400
+        if std_days < 1 or std_days > 31:
+            return jsonify({"error": "Số ngày công chuẩn phải nằm trong khoảng 1 – 31 ngày/tháng."}), 400
+        saved_std_days = database.set_standard_work_days(std_days)
+        updated_msgs.append(f"công chuẩn {saved_std_days} ngày/tháng")
+
+    if not updated_msgs:
+        return jsonify({"error": "Không có thông số nào được gửi để cập nhật."}), 400
+
     return jsonify({
         "success": True,
-        "late_penalty_vnd": saved,
-        "message": f"Đã cập nhật mức phạt đi trễ thành {saved:,} đ/lần.".replace(",", "."),
+        "late_penalty_vnd": saved_penalty,
+        "standard_work_days": saved_std_days,
+        "message": "Đã cập nhật " + " và ".join(updated_msgs) + ".",
+    })
+
+
+@app.route("/api/admin/settings/holidays", methods=["GET", "POST"])
+@admin_required
+def api_admin_holidays_settings():
+    """Quản lý lịch các ngày nghỉ lễ tính lương trong tháng (không điểm danh vẫn tính công)."""
+    if request.method == "GET":
+        month_str = request.args.get("month", datetime.now().strftime("%Y-%m")).strip()
+        return jsonify({
+            "month": month_str,
+            "holidays": database.get_paid_holidays(month_str),
+        })
+
+    data = request.get_json(silent=True) or {}
+    month_str = str(data.get("month") or datetime.now().strftime("%Y-%m")).strip()
+    if len(month_str) != 7 or month_str[4] != "-":
+        return jsonify({"error": "Định dạng tháng phải là YYYY-MM."}), 400
+    dates = data.get("holidays", [])
+    if not isinstance(dates, list):
+        return jsonify({"error": "Danh sách ngày nghỉ lễ không hợp lệ."}), 400
+
+    saved = database.set_paid_holidays(month_str, dates)
+    return jsonify({
+        "success": True,
+        "month": month_str,
+        "holidays": saved,
+        "count": len(saved),
+        "message": f"Đã lưu {len(saved)} ngày nghỉ lễ tính lương cho tháng {month_str}.",
+    })
+
+
+@app.route("/api/admin/settings/attendance", methods=["GET", "POST"])
+@admin_required
+def api_admin_attendance_settings():
+    """Cấu hình luật ngầm dung sai vào trễ / ra sớm (chỉ hiển thị & điều chỉnh bởi Admin)."""
+    if request.method == "GET":
+        return jsonify({
+            "silent_grace_minutes": database.get_silent_grace_minutes(),
+        })
+
+    data = request.get_json(silent=True) or request.form
+    raw_val = data.get("silent_grace_minutes")
+    try:
+        minutes = int(float(raw_val))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Thời gian dung sai phải là số nguyên (phút)."}), 400
+
+    if minutes < 0 or minutes > 60:
+        return jsonify({"error": "Thời gian dung sai phải nằm trong khoảng 0 – 60 phút."}), 400
+
+    saved = database.set_silent_grace_minutes(minutes)
+    return jsonify({
+        "success": True,
+        "silent_grace_minutes": saved,
+        "message": f"Đã cập nhật dung sai ngầm vào trễ / ra sớm thành {saved} phút.",
     })
 
 
@@ -1569,6 +1821,85 @@ def api_get_statistics():
         department=department or None,
     )
     return jsonify(stats)
+
+
+@app.route("/api/employee/profile", methods=["GET"])
+@employee_required
+def api_employee_profile():
+    """Trả về thông tin hồ sơ cá nhân, số góc FaceID, tóm tắt lương tháng và lịch sử chấm công cá nhân."""
+    emp_id = session["emp_id"]
+    emp = database.get_employee_by_id(emp_id)
+    if not emp:
+        return jsonify({"error": "Không tìm thấy hồ sơ nhân viên."}), 404
+
+    shift_info = database.get_employee_shift(emp_id)
+    embeddings = database.get_face_embeddings_by_emp(emp_id)
+    month_str = (request.args.get("month") or datetime.now().strftime("%Y-%m")).strip()
+    if not re.match(r"^\d{4}-\d{2}$", month_str):
+        month_str = datetime.now().strftime("%Y-%m")
+
+    payroll_res = database.calculate_payroll(month_str=month_str, emp_id=emp_id)
+    if isinstance(payroll_res, list):
+        payroll = payroll_res[0] if payroll_res else None
+    else:
+        payroll = payroll_res
+    leave_reqs = database.get_leave_requests_by_emp(emp_id)
+
+    # Trả về hồ sơ sạch (không trả password_hash)
+    safe_emp = {
+        "id": emp["id"],
+        "emp_code": emp["emp_code"],
+        "name": emp["name"],
+        "department": emp.get("department") or "Chưa phân bổ",
+        "position": emp.get("position") or "Nhân viên",
+        "base_salary": emp.get("base_salary", 9000000),
+        "avatar_file": emp.get("avatar_file") or "",
+        "created_at": emp.get("created_at") or "",
+        "face_angles_count": len(embeddings) if embeddings else (1 if emp.get("embedding_file") else 0),
+    }
+
+    return jsonify({
+        "employee": safe_emp,
+        "shift": shift_info,
+        "month": month_str,
+        "payroll": payroll,
+        "logs": payroll.get("daily_logs", []) if payroll else [],
+        "leave_count": len(leave_reqs),
+    })
+
+
+@app.route("/api/employee/change-password", methods=["POST"])
+@employee_required
+def api_employee_change_password():
+    """Cho phép nhân viên tự đổi mật khẩu cá nhân sau khi xác thực mật khẩu hiện tại."""
+    emp_id = session["emp_id"]
+    emp = database.get_employee_by_id(emp_id)
+    if not emp:
+        return jsonify({"error": "Không tìm thấy tài khoản nhân viên."}), 404
+
+    data = request.get_json(silent=True) or {}
+    current_password = data.get("current_password") or ""
+    new_password = data.get("new_password") or ""
+    confirm_password = data.get("confirm_password") or ""
+
+    if not current_password or not new_password or not confirm_password:
+        return jsonify({"error": "Vui lòng nhập đầy đủ mật khẩu hiện tại, mật khẩu mới và xác nhận mật khẩu."}), 400
+    if len(new_password) < 6 or len(new_password) > 100:
+        return jsonify({"error": "Mật khẩu mới phải có từ 6 đến 100 ký tự."}), 400
+    if new_password != confirm_password:
+        return jsonify({"error": "Xác nhận mật khẩu mới không trùng khớp."}), 400
+    if current_password == new_password:
+        return jsonify({"error": "Mật khẩu mới phải khác mật khẩu hiện tại."}), 400
+
+    verified = database.verify_employee(emp["emp_code"], current_password)
+    if not verified:
+        return jsonify({"error": "Mật khẩu hiện tại không chính xác."}), 400
+
+    ok = database.update_employee_password(emp_id, new_password)
+    if not ok:
+        return jsonify({"error": "Không thể cập nhật mật khẩu. Vui lòng thử lại."}), 500
+
+    return jsonify({"success": True, "message": "Đổi mật khẩu thành công! Vui lòng sử dụng mật khẩu mới cho các lần đăng nhập tiếp theo."})
 
 
 @app.route("/api/status", methods=["GET"])

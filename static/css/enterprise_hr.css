@@ -1,0 +1,999 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   ENTERPRISE HR — EXECUTIVE NAVY SIDEBAR + LIGHT WORKSPACE DESIGN SYSTEM
+   Anti-slop clean software architecture (Zero violet/purple, crisp contrast)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Light Workspace Surfaces */
+  --bg-base:        #f1f5f9;
+  --bg-surface:     #ffffff;
+  --bg-elevated:    #f8fafc;
+  --bg-card:        #ffffff;
+  --bg-card-2:      #f8fafc;
+  --bg-card-hover:  #f8fafc;
+
+  /* Executive Navy Sidebar Surfaces */
+  --navy-950:       #0b1324;
+  --navy-900:       #0f172a;
+  --navy-800:       #1e293b;
+  --navy-700:       #334155;
+
+  /* Crisp Hairline Borders */
+  --border:         #e2e8f0;
+  --border-strong:  #cbd5e1;
+  --border-focus:   #0284c7;
+
+  /* Corporate Cobalt Accent (Zero Violet) */
+  --accent:         #0284c7;
+  --accent-hover:   #0369a1;
+  --accent-light:   #0ea5e9;
+  --accent-dim:     #e0f2fe;
+  --accent-glow:    rgba(2, 132, 199, 0.2);
+
+  /* Semantic Status Tokens */
+  --success:        #059669;
+  --success-light:  #10b981;
+  --success-dim:    #d1fae5;
+  --danger:         #dc2626;
+  --danger-dim:     #fee2e2;
+  --warning:        #d97706;
+  --warning-dim:    #fef3c7;
+  --info:           #0284c7;
+  --info-dim:       #e0f2fe;
+
+  /* High-Contrast Ink */
+  --text:           #0f172a;
+  --text-primary:   #0f172a;
+  --text-secondary: #475569;
+  --text-muted:     #64748b;
+
+  /* Geometry & Elevation */
+  --radius-xs:      4px;
+  --radius-sm:      6px;
+  --radius-md:      10px;
+  --radius-lg:      14px;
+  --radius-xl:      18px;
+  --shadow-sm:      0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md:      0 4px 12px rgba(15, 23, 42, 0.07);
+  --shadow-lg:      0 14px 34px rgba(15, 23, 42, 0.14);
+
+  --font:           'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono:      'JetBrains Mono', 'Consolas', monospace;
+  --sidebar-w:      264px;
+}
+
+/* ── Global Base Reset for Light Enterprise Workspace ─────────────────────── */
+html {
+  font-size: 15px;
+}
+
+body {
+  font-family: var(--font);
+  background-color: var(--bg-base);
+  background-image: none;
+  color: var(--text-primary);
+  min-height: 100vh;
+}
+
+a {
+  color: var(--accent);
+}
+a:hover {
+  color: var(--accent-hover);
+}
+
+code {
+  font-family: var(--font-mono);
+  background: #e2e8f0;
+  color: #0f172a;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+/* ── Shared Buttons & Interactive Controls ────────────────────────────────── */
+.btn-primary {
+  background: #0284c7;
+  background-image: none;
+  color: #ffffff;
+  border: 1px solid #0369a1;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(2, 132, 199, 0.25);
+  cursor: pointer;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #0369a1;
+  background-image: none;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+}
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-ghost, .btn-ghost-sm {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-ghost:hover, .btn-ghost-sm:hover {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #94a3b8;
+  transform: translateY(-1px);
+}
+
+.btn-logout {
+  background: #fff1f2;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+.btn-logout:hover {
+  background: #ffe4e6;
+  color: #9f1239;
+  border-color: #fda4af;
+}
+
+.btn-sm-edit {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.btn-sm-edit:hover {
+  background: #bae6fd;
+  color: #0c4a6e;
+}
+
+.btn-sm-delete {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.btn-sm-delete:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+/* ── Forms & Inputs (Crisp White) ─────────────────────────────────────────── */
+.form-control,
+.input-wrap input,
+select.form-control,
+textarea.form-control,
+.search-box input {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.form-control:focus,
+.input-wrap input:focus,
+select.form-control:focus,
+textarea.form-control:focus,
+.search-box input:focus {
+  border-color: #0284c7 !important;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14) !important;
+  outline: none;
+}
+
+.form-control::placeholder,
+.input-wrap input::placeholder,
+.search-box input::placeholder {
+  color: #94a3b8;
+}
+
+.form-group label {
+  color: #334155;
+  font-weight: 600;
+  font-size: 0.84rem;
+}
+
+/* ── Crisp White Cards & Stat Cards ───────────────────────────────────────── */
+.card,
+.stat-card,
+.data-table-card,
+.modal-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+}
+
+.stat-card {
+  padding: 18px 20px;
+}
+.stat-card:hover {
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
+  box-shadow: var(--shadow-md);
+  background: #ffffff;
+}
+
+.stat-label {
+  color: #64748b;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+.stat-value {
+  color: #0f172a;
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+
+.bg-purple {
+  background: #e0f2fe !important;
+  color: #0284c7 !important;
+}
+
+/* ── Enterprise Data Tables ───────────────────────────────────────────────── */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table thead th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 12px 14px;
+}
+
+.data-table tbody td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #1e293b;
+  font-size: 0.88rem;
+}
+
+.data-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.td-empty {
+  color: #64748b !important;
+}
+
+.code-badge {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
+/* Status Badges (High Contrast Light Mode) */
+.status-badge.valid, .tag-status.valid {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+.status-badge.late, .tag-status.late {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+.status-badge.invalid, .tag-status.danger {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+/* ── Modals (Light Crisp Enterprise) ──────────────────────────────────────── */
+.modal-overlay {
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+}
+.modal-header {
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.modal-header h3 {
+  color: #0f172a;
+}
+.modal-close {
+  color: #64748b;
+}
+.modal-close:hover {
+  color: #0f172a;
+  background: #e2e8f0;
+}
+.modal-footer {
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. ADMIN DASHBOARD — EXECUTIVE NAVY LEFT SIDEBAR + LIGHT WORKSPACE
+   ═══════════════════════════════════════════════════════════════════════════ */
+body.admin-body {
+  background: var(--bg-base);
+}
+
+.erp-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* Fixed Executive Navy Sidebar */
+.erp-sidebar {
+  width: var(--sidebar-w);
+  background: var(--navy-900);
+  color: #e2e8f0;
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.erp-sidebar-brand {
+  padding: 20px 20px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.erp-brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: #0284c7;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+}
+
+.erp-brand-title {
+  display: block;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
+.erp-brand-sub {
+  display: block;
+  font-size: 0.7rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 1px;
+}
+
+.erp-sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.erp-nav-group-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #64748b;
+  padding: 12px 10px 6px;
+}
+.erp-nav-group-label:first-child {
+  padding-top: 2px;
+}
+
+.erp-sidebar .tab-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.erp-sidebar .tab-btn svg {
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.erp-sidebar .tab-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.erp-sidebar .tab-btn.active {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: rgba(56, 189, 248, 0.35);
+  box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
+}
+
+.erp-sidebar .tab-btn.active svg {
+  opacity: 1;
+}
+
+.erp-sidebar-footer {
+  padding: 14px 14px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--navy-950);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.erp-admin-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.erp-admin-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--navy-800);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+.erp-admin-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #f8fafc;
+  display: block;
+}
+
+.erp-admin-role {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  display: block;
+}
+
+.erp-sidebar-logout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #fca5a5;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.16s ease;
+}
+
+.erp-sidebar-logout:hover {
+  background: rgba(239, 68, 68, 0.22);
+  color: #ffffff;
+}
+
+/* Main Workspace Area (Right of Sidebar) */
+.erp-main {
+  flex: 1;
+  margin-left: var(--sidebar-w);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.erp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: 62px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.erp-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.erp-mobile-menu-btn {
+  display: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.erp-page-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+.erp-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.erp-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.erp-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+}
+
+.admin-container {
+  max-width: 100%;
+  margin: 0;
+  padding: 24px 28px 40px;
+}
+
+.section-toolbar {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.section-toolbar h3 {
+  color: #0f172a !important;
+}
+
+/* Mobile Sidebar Drawer */
+.erp-sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  z-index: 190;
+}
+
+@media (max-width: 1024px) {
+  .erp-sidebar {
+    transform: translateX(-100%);
+  }
+  .erp-sidebar.open {
+    transform: translateX(0);
+  }
+  .erp-sidebar-backdrop.show {
+    display: block;
+  }
+  .erp-main {
+    margin-left: 0;
+  }
+  .erp-mobile-menu-btn {
+    display: inline-flex;
+  }
+  .erp-topbar {
+    padding: 0 16px;
+  }
+  .admin-container {
+    padding: 16px;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. EMPLOYEE PORTAL / KIOSK — CRISP LIGHT ENTERPRISE BENTO
+   ═══════════════════════════════════════════════════════════════════════════ */
+body.kiosk-body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+}
+
+body.kiosk-body .header {
+  background: var(--navy-900);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: none;
+}
+
+body.kiosk-body .logo-icon {
+  background: #0284c7;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+}
+
+body.kiosk-body .logo-title {
+  color: #ffffff;
+}
+body.kiosk-body .logo-subtitle {
+  color: #94a3b8;
+}
+
+body.kiosk-body .live-clock {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+body.kiosk-body #clock-time {
+  color: #ffffff;
+}
+body.kiosk-body #clock-date {
+  color: #94a3b8;
+}
+
+body.kiosk-body .header .status-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+}
+
+body.kiosk-body .emp-nav-bar .status-pill {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  box-shadow: var(--shadow-sm);
+}
+body.kiosk-body .emp-nav-bar .status-pill strong {
+  color: #0f172a;
+}
+
+.emp-nav-bar {
+  max-width: 1380px !important;
+  margin: 18px auto 0 !important;
+  padding: 0 24px !important;
+}
+
+.emp-tabs {
+  background: #ffffff !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-sm);
+  padding: 5px !important;
+  border-radius: 10px !important;
+}
+
+.emp-tab-btn {
+  color: #475569 !important;
+  border-radius: 7px !important;
+}
+.emp-tab-btn:hover:not(.active) {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+.emp-tab-btn.active {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border-color: #0f172a !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2) !important;
+}
+
+.kiosk-main {
+  max-width: 1380px;
+  padding: 18px 24px 36px;
+}
+
+/* Camera viewport stays crisp obsidian frame so live video pops cleanly */
+.camera-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.camera-viewport {
+  background: #0b1120;
+  border-radius: 10px;
+}
+
+.camera-footer {
+  background: #f8fafc;
+  border-top: 1px solid var(--border);
+  color: #475569;
+}
+
+.kiosk-sidebar,
+.panel-card,
+.payroll-card {
+  background: #ffffff !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-sm) !important;
+  color: #0f172a !important;
+}
+
+.mode-btn {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #475569 !important;
+}
+.mode-btn.active-in {
+  background: #ecfdf5 !important;
+  border-color: #10b981 !important;
+  color: #047857 !important;
+}
+.mode-btn.active-out {
+  background: #fffbeb !important;
+  border-color: #f59e0b !important;
+  color: #b45309 !important;
+}
+
+/* ── High-Contrast Light Mode Overrides (Fix legacy dark-theme white text) ─ */
+.card-header h3,
+.filter-header h3,
+.latest-name,
+.feed-name,
+.feed-time,
+.preview-name,
+.m-val {
+  color: #0f172a !important;
+}
+
+.m-val.highlight {
+  color: #0284c7 !important;
+}
+.m-val.text-success {
+  color: #059669 !important;
+}
+
+.mode-switch-btn {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+.mode-switch-btn.active-checkin {
+  background: #ecfdf5 !important;
+  border-color: #10b981 !important;
+  color: #047857 !important;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.18) !important;
+}
+.mode-switch-btn.active-checkout {
+  background: #fffbeb !important;
+  border-color: #f59e0b !important;
+  color: #b45309 !important;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.18) !important;
+}
+
+.btn-icon,
+.btn-secondary,
+.btn-action-print {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+}
+.btn-icon:hover,
+.btn-secondary:hover,
+.btn-action-print:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #94a3b8 !important;
+}
+
+.btn-action-export {
+  background: #ecfdf5 !important;
+  color: #047857 !important;
+  border: 1px solid #a7f3d0 !important;
+}
+.btn-action-export:hover {
+  background: #059669 !important;
+  color: #ffffff !important;
+}
+
+.btn-action-add {
+  background: #e0f2fe !important;
+  color: #0369a1 !important;
+  border: 1px solid #bae6fd !important;
+}
+.btn-action-add:hover {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+.filter-btn {
+  background: #ffffff;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+.filter-btn.active {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+}
+
+.payroll-stat-box {
+  background: #f8fafc !important;
+  border: 1px solid var(--border) !important;
+}
+.payroll-stat-label {
+  color: #64748b !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. CLEAN CENTERED ENTERPRISE LOGIN CARD
+   ═══════════════════════════════════════════════════════════════════════════ */
+body.erp-login-centered-body {
+  background: #f1f5f9;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+  min-height: 100vh;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.erp-login-center-wrap {
+  width: 100%;
+  padding: 24px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.erp-login-card-centered {
+  width: 100%;
+  max-width: 430px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 34px 30px 28px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+.erp-login-card-head {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.erp-login-card-head h2 {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.025em;
+  margin-bottom: 4px;
+}
+
+.erp-login-card-head .login-sub {
+  font-size: 0.85rem;
+  color: #64748b;
+  margin-bottom: 0;
+}
+
+.erp-login-box .role-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  background: #f1f5f9;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 22px;
+}
+
+.erp-login-box .role-tab-btn {
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.16s ease;
+}
+
+.erp-login-box .role-tab-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.erp-login-box .input-wrap svg {
+  color: #64748b;
+}
+
+.erp-login-box .login-meta-tip {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-top: 18px;
+  color: #475569;
+  font-size: 0.8rem;
+}
+
+.erp-login-box .login-alert {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+@media (max-width: 920px) {
+  .erp-login-split {
+    grid-template-columns: 1fr;
+  }
+  .erp-login-left {
+    display: none;
+  }
+  .erp-login-right {
+    background: #f1f5f9;
+    padding: 24px 16px;
+  }
+  .erp-login-box {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 28px 22px;
+    box-shadow: var(--shadow-md);
+  }
+}
+
+/* Print safety (A4 Attendance Sheet stays pure white & black) */
+@media print {
+  .erp-sidebar, .erp-topbar, .erp-sidebar-backdrop {
+    display: none !important;
+  }
+  .erp-main {
+    margin-left: 0 !important;
+  }
+}

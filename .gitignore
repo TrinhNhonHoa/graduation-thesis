@@ -72,12 +72,15 @@ results/*.txt
 results/*.png
 results/*.csv
 
-# ── IDEs, Editor & OS ──────────────────────────────────────────────────
+# ── IDEs, Editor, Agent Skills & OS ────────────────────────────────────
 .vscode/
 .idea/
 *.sublime-project
 *.sublime-workspace
 .kilo/
+.agents/
+.taste-skill/
+skills-lock.json
 
 # OS specific files
 Thumbs.db
@@ -94,9 +97,11 @@ SO_DO_BAO_CAO/
 render_mermaid_diagrams.py
 create_ack_preface.py
 
-# ── Tài liệu Word & Tóm tắt yêu cầu ──────────────────────────────────────────
+# ── Tài liệu Word, PDF & Docker export ───────────────────────────────────────
 *.doc
 *.docx
+*.pdf
+*.tar
 ~$*
 bctd_content.txt
 TOM_TAT_YEU_CAU_BCTD.md

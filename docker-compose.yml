@@ -1,0 +1,11 @@
+services:
+  faceid-attendance:
+    build: .
+    image: faceid-attendance:latest
+    container_name: faceid-attendance
+    ports:
+      - "5000:5000"
+    volumes:
+      # Lưu bền vững CSDL SQLite, vector khuôn mặt và ảnh đại diện trên máy chủ
+      - ./data:/app/data
+    restart: unless-stopped

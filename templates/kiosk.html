@@ -6,8 +6,9 @@
   <title>Cổng Nhân Viên — Chấm Công Khuôn Mặt, Nghỉ Phép & Bảng Lương</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/style.css?v=2.6" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <link rel="stylesheet" href="/static/css/enterprise_hr.css?v=4.2" />
   <style>
     .emp-nav-bar {
       max-width: 1360px;
@@ -21,33 +22,34 @@
     }
     .emp-tabs {
       display: flex;
-      gap: 0.5rem;
-      background: rgba(15, 23, 42, 0.75);
-      padding: 6px;
-      border-radius: 12px;
+      gap: 0.35rem;
+      background: #0d1118;
+      padding: 5px;
+      border-radius: 10px;
       border: 1px solid var(--border);
     }
     .emp-tab-btn {
       padding: 9px 16px;
-      border-radius: 8px;
-      border: none;
+      border-radius: 7px;
+      border: 1px solid transparent;
       background: transparent;
       color: var(--text-secondary);
       font-weight: 600;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       cursor: pointer;
       display: flex;
       align-items: center;
       gap: 8px;
-      transition: all 0.2s ease;
+      transition: all 0.18s ease;
     }
     .emp-tab-btn.active {
-      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+      border-color: rgba(56, 189, 248, 0.35);
       color: #fff;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
     }
     .emp-tab-btn:hover:not(.active) {
-      color: var(--text);
+      color: var(--text-primary);
       background: rgba(255, 255, 255, 0.05);
     }
     .mode-switch-group {
@@ -132,14 +134,9 @@
       </div>
 
       <div class="header-actions" style="gap: 10px;">
-        <div class="status-pill" id="liveness-status-pill" style="cursor: pointer;" title="Nhấp để bật/tắt kiểm tra Face Anti-Spoofing">
-          <span class="pulse-dot" id="liveness-dot" style="background:#06b6d4; box-shadow:0 0 8px #06b6d4;"></span>
-          <span>Anti-Spoof: <strong id="liveness-badge-text">BẬT ✓</strong></span>
-        </div>
-
-        <!-- Thông tin Nhân viên đang đăng nhập -->
-        <div class="status-pill" style="background: rgba(37,99,235,0.15); border-color: rgba(59,130,246,0.4);">
-          <span>👤 <strong>{{ employee.name }}</strong> ({{ employee.emp_code }}) · <em style="color:#93c5fd;font-style:normal;">{{ shift_info.shift_name }} ({{ shift_info.start_time }}-{{ shift_info.end_time }})</em></span>
+        <!-- Thông tin Nhân viên đang đăng nhập (nhấn để mở Hồ Sơ Cá Nhân) -->
+        <div class="status-pill" id="header-emp-profile-pill" style="background: rgba(37,99,235,0.15); border-color: rgba(59,130,246,0.4); cursor: pointer;" title="Xem Hồ sơ cá nhân & Đổi mật khẩu">
+          <span><strong>{{ employee.name }}</strong> ({{ employee.emp_code }}) · <em style="color:#93c5fd;font-style:normal;">{{ shift_info.shift_name }} ({{ shift_info.start_time }}-{{ shift_info.end_time }})</em></span>
         </div>
 
         <a href="/api/employee/logout" class="btn-logout" style="padding: 6px 12px; font-size: 0.82rem; text-decoration: none; border-radius: 8px; background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.3); font-weight: 600;">
@@ -153,13 +150,16 @@
   <div class="emp-nav-bar">
     <div class="emp-tabs">
       <button type="button" class="emp-tab-btn active" data-emp-tab="attendance">
-        <span>📷 Quét Mặt Chấm Công (Check-in / Check-out)</span>
+        <span>Quét Mặt Chấm Công (Check-in / Check-out)</span>
       </button>
       <button type="button" class="emp-tab-btn" data-emp-tab="leave">
-        <span>📝 Xin Nghỉ Phép (Quét Mặt Xác Thực)</span>
+        <span>Xin Nghỉ Phép (Quét Mặt Xác Thực)</span>
       </button>
       <button type="button" class="emp-tab-btn" data-emp-tab="payroll">
-        <span>💰 Ngày Công & Bảng Lương Cá Nhân</span>
+        <span>Ngày Công & Bảng Lương Cá Nhân</span>
+      </button>
+      <button type="button" class="emp-tab-btn" data-emp-tab="profile">
+        <span>Hồ Sơ Cá Nhân</span>
       </button>
     </div>
 
@@ -183,16 +183,6 @@
           <div class="cam-status-indicator">
             <span class="cam-dot live" id="cam-dot"></span>
             <span id="cam-status-text">Đang khởi động camera...</span>
-          </div>
-          <div class="cam-controls">
-            <button class="btn-icon" id="btn-switch-camera" title="Đổi camera">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M20 10c0-4.418-3.582-8-8-8s-8 3.582-8 8c0 2.21.895 4.21 2.343 5.657L4 20h6v-6l-2.343 2.343A5.98 5.98 0 0 1 6 10c0-3.314 2.686-6 6-6s6 2.686 6 6c0 1.657-.672 3.157-1.757 4.243L14 16h6v-6z"/>
-              </svg>
-            </button>
-            <button class="btn-icon" id="btn-toggle-sound" title="Bật/Tắt âm thanh">
-              <span id="sound-icon">🔊</span>
-            </button>
           </div>
         </div>
 
@@ -294,25 +284,26 @@
     <!-- Cột phải: Nội dung điều khiển theo Tab (Chấm Công hoặc Xin Nghỉ Phép) -->
     <div class="feed-column">
 
-      <!-- PANEL BÊN PHẢI 1: CHẾ ĐỘ CHẤM CÔNG (CHECK-IN / CHECK-OUT) -->
+      <!-- PANEL BÊN PHẢI 1: CHẤM CÔNG TỰ ĐỘNG THÍCH NGHI THEO CA LÀM VIỆC -->
       <div id="right-panel-attendance">
         <div class="card" style="padding: 1.25rem; margin-bottom: 1rem;">
-          <h3 style="margin: 0 0 0.75rem; font-size: 1rem; display: flex; align-items: center; gap: 8px;">
-            <span>🎯 Chọn Chế Độ Quét Mặt Chấm Công</span>
+          <h3 style="margin: 0 0 0.75rem; font-size: 1rem; color: #0f172a;">
+            Chế Độ Chấm Công Tự Động Theo Lịch Làm Việc
           </h3>
 
-          <div class="mode-switch-group">
-            <button type="button" class="mode-switch-btn active-checkin" id="btn-mode-checkin">
-              <span>🟢 Vào Ca (Check-in)</span>
-            </button>
-            <button type="button" class="mode-switch-btn" id="btn-mode-checkout">
-              <span>🟠 Ra Ca (Check-out)</span>
-            </button>
+          <div id="auto-mode-banner" style="padding: 10px 14px; border-radius: 8px; margin-bottom: 0.75rem; font-size: 0.88rem; font-weight: 700; background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857;">
+            {% if today_log and today_log.check_out_time %}
+              Trạng thái hôm nay: Đã hoàn thành Vào ca &amp; Ra ca
+            {% elif today_log %}
+              Tự động ghi nhận lượt tiếp theo: Ra ca (Check-out)
+            {% else %}
+              Tự động ghi nhận lượt hiện tại: Vào ca (Check-in)
+            {% endif %}
           </div>
 
           <div style="font-size: 0.82rem; color: var(--text-secondary); background: var(--bg-card-2); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);">
-            <div>🕒 <strong>Ca làm việc:</strong> <span id="emp-shift-display">{{ shift_info.shift_name }} ({{ shift_info.start_time }} - {{ shift_info.end_time }})</span></div>
-            <div style="margin-top: 4px;">📍 <strong>Vị trí ghi nhận:</strong> <span id="emp-loc-display" style="color: #38bdf8;">Đang lấy tọa độ GPS...</span></div>
+            <div><strong>Ca làm việc:</strong> <span id="emp-shift-display">{{ shift_info.shift_name }} ({{ shift_info.start_time }} - {{ shift_info.end_time }})</span></div>
+            <div style="margin-top: 4px;"><strong>Vị trí ghi nhận:</strong> <span id="emp-loc-display" style="color: #0369a1; font-weight: 600;">Đang lấy tọa độ GPS...</span></div>
           </div>
         </div>
 
@@ -357,7 +348,7 @@
               </div>
               <div class="metric-box">
                 <span class="m-label">Giờ Ra Ca (Check-out)</span>
-                <span class="m-val" id="today-checkout-time" style="color: #fbbf24;">{{ today_log.check_out_time if today_log and today_log.check_out_time else '—' }}</span>
+                <span class="m-val" id="today-checkout-time" style="color: #b45309 !important;">{{ today_log.check_out_time if today_log and today_log.check_out_time else '—' }}</span>
               </div>
               <div class="metric-box">
                 <span class="m-label">Số Giờ Làm Việc</span>
@@ -385,7 +376,7 @@
           </div>
 
           <div style="padding: 1rem;">
-            <div style="background: rgba(37,99,235,0.12); border: 1px solid rgba(59,130,246,0.35); border-radius: 8px; padding: 10px 12px; margin-bottom: 0.9rem; font-size: 0.8rem; color: #93c5fd;">
+            <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; margin-bottom: 0.9rem; font-size: 0.8rem; color: #1e40af;">
               📌 <strong>Quy định bắt buộc:</strong><br/>
               1. Ngày bắt đầu nghỉ phải <strong>cách ngày nộp đơn ít nhất 3 ngày</strong>.<br/>
               2. Khi bấm gửi đơn, hệ thống sẽ <strong>chụp và xác thực khuôn mặt trực tiếp</strong> từ Camera bên trái để chống giả mạo.
@@ -413,11 +404,11 @@
 
             <div class="form-group" style="margin-bottom:.85rem;">
               <label style="font-size:.8rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">Lý do xin nghỉ phép *</label>
-              <textarea id="leave-reason" rows="2" placeholder="Nhập lý do chi tiết..." style="width:100%;padding:.55rem .75rem;background:var(--bg-card-2);border:1px solid var(--border);border-radius:.5rem;color:var(--text);font-size:.9rem;resize:none;"></textarea>
+              <textarea id="leave-reason" rows="2" minlength="5" maxlength="500" placeholder="Nhập lý do chi tiết (tối thiểu 5 ký tự)..." style="width:100%;padding:.55rem .75rem;background:var(--bg-card-2);border:1px solid var(--border);border-radius:.5rem;color:var(--text);font-size:.9rem;resize:none;"></textarea>
             </div>
 
-            <button id="btn-submit-leave" style="width:100%;padding:.7rem;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;border:none;border-radius:.55rem;font-size:.92rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 14px rgba(37,99,235,0.35);">
-              <span>📷 Quét Mặt Xác Thực & Gửi Đơn Xin Nghỉ</span>
+            <button id="btn-submit-leave" style="width:100%;padding:.72rem;background:linear-gradient(180deg,#0ea5e9,#0284c7);color:#fff;border:1px solid rgba(56,189,248,0.35);border-radius:.5rem;font-size:.9rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 12px rgba(2,132,199,0.3);">
+              <span>Quét Mặt Xác Thực & Gửi Đơn Xin Nghỉ</span>
             </button>
             <div id="leave-result" style="margin-top:.6rem;font-size:.84rem;"></div>
           </div>
@@ -426,7 +417,6 @@
           <div style="border-top: 1px solid var(--border); padding: 1rem;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;">
               <strong style="font-size:.88rem;">📋 Lịch Sử Đơn Nghỉ Phép Của Bạn</strong>
-              <button type="button" class="btn-text-sm" id="btn-refresh-my-leaves" style="cursor:pointer;">Làm mới</button>
             </div>
             <div id="lookup-results-list" style="max-height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:.5rem;">
               <div style="font-size:.8rem;color:var(--text-muted);text-align:center;padding:1rem;">Đang tải lịch sử đơn nghỉ phép...</div>
@@ -467,26 +457,26 @@
 
       <div class="payroll-stat-card">
         <div class="payroll-stat-label">Số Ngày Đi Làm Thực Tế</div>
-        <div class="payroll-stat-val" id="pay-present-days" style="color: #38bdf8;">0 ngày</div>
+        <div class="payroll-stat-val" id="pay-present-days" style="color: #0284c7;">0 ngày</div>
         <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">Hoàn thành đủ Vào/Ra: <strong id="pay-completed-days">0</strong> ngày</div>
       </div>
 
       <div class="payroll-stat-card">
         <div class="payroll-stat-label">Nghỉ Phép Được Duyệt</div>
-        <div class="payroll-stat-val" id="pay-leave-days" style="color: #a855f7;">0 ngày</div>
+        <div class="payroll-stat-val" id="pay-leave-days" style="color: #0891b2;">0 ngày</div>
         <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">Tổng ngày hưởng lương: <strong id="pay-total-paid-days">0</strong> công</div>
       </div>
 
       <div class="payroll-stat-card">
         <div class="payroll-stat-label">Đi Trễ / Về Sớm</div>
-        <div class="payroll-stat-val" id="pay-late-count" style="color: #f59e0b;">0 lần</div>
-        <div style="font-size: 0.75rem; color: #f87171; margin-top: 4px;">Khấu trừ đi trễ: -<span id="pay-late-penalty">0</span> đ</div>
+        <div class="payroll-stat-val" id="pay-late-count" style="color: #d97706;">0 lần</div>
+        <div style="font-size: 0.75rem; color: #dc2626; margin-top: 4px;">Khấu trừ đi trễ: -<span id="pay-late-penalty">0</span> đ</div>
       </div>
 
-      <div class="payroll-stat-card" style="border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.08);">
-        <div class="payroll-stat-label" style="color: #34d399;">LƯƠNG THỰC NHẬN TẠM TÍNH</div>
-        <div class="payroll-stat-val" id="pay-net-salary" style="color: #10b981; font-size: 1.5rem;">0 đ</div>
-        <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px;">Tổng giờ làm: <strong id="pay-total-hours">0</strong> giờ</div>
+      <div class="payroll-stat-card" style="border-color: #a7f3d0; background: #ecfdf5;">
+        <div class="payroll-stat-label" style="color: #065f46;">LƯƠNG THỰC NHẬN TẠM TÍNH</div>
+        <div class="payroll-stat-val" id="pay-net-salary" style="color: #059669; font-size: 1.5rem;">0 đ</div>
+        <div style="font-size: 0.75rem; color: #047857; margin-top: 4px;">Tổng giờ làm: <strong id="pay-total-hours">0</strong> giờ</div>
       </div>
     </div>
 
@@ -518,6 +508,145 @@
     </div>
   </section>
 
+  <!-- ════════════════════════════════════════════════════════════════════
+       TAB 4: HỒ SƠ CÁ NHÂN (THÔNG TIN, ĐỔI MẬT KHẨU, LƯƠNG & LỊCH SỬ CÔNG)
+       ════════════════════════════════════════════════════════════════════ -->
+  <section class="admin-container hidden" id="emp-profile-workspace" style="max-width: 1360px; margin: 1.25rem auto; padding: 0 1.5rem;">
+    <div style="display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 1.25rem; align-items: start;">
+
+      <!-- Cột trái: Thẻ Hồ Sơ & Form Đổi Mật Khẩu -->
+      <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+
+        <!-- Thẻ thông tin cá nhân -->
+        <div class="card" style="padding: 1.35rem;">
+          <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border);">
+            <div class="latest-avatar" style="width: 64px; height: 64px; font-size: 1.5rem; flex-shrink: 0;">
+              {% if employee.avatar_file %}
+                <img src="/api/avatar/{{ employee.avatar_file }}" alt="{{ employee.name }}" />
+              {% else %}
+                {{ employee.name[0]|upper }}
+              {% endif %}
+            </div>
+            <div>
+              <h3 id="prof-name" style="margin: 0; font-size: 1.15rem;">{{ employee.name }}</h3>
+              <div style="font-size: 0.84rem; color: var(--text-muted); margin-top: 2px;">
+                Mã NV: <strong id="prof-code">{{ employee.emp_code }}</strong> · <span id="prof-pos">{{ employee.position or 'Nhân viên' }}</span>
+              </div>
+              <div style="margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: #ecfdf5; color: #047857; font-size: 0.76rem; font-weight: 700; border: 1px solid #a7f3d0;">
+                ✓ FaceID: <span id="prof-face-angles">—</span> góc mặt đã đăng ký
+              </div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.84rem;">
+            <div style="background: var(--bg-card-2); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);">
+              <div style="color: var(--text-muted); font-size: 0.75rem;">Phòng ban</div>
+              <div style="font-weight: 700; margin-top: 2px;" id="prof-dept">{{ employee.department or 'Chưa phân bổ' }}</div>
+            </div>
+            <div style="background: var(--bg-card-2); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);">
+              <div style="color: var(--text-muted); font-size: 0.75rem;">Ca làm việc</div>
+              <div style="font-weight: 700; margin-top: 2px;" id="prof-shift">{{ shift_info.shift_name }} ({{ shift_info.start_time }}-{{ shift_info.end_time }})</div>
+            </div>
+            <div style="background: var(--bg-card-2); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);">
+              <div style="color: var(--text-muted); font-size: 0.75rem;">Lương cơ bản</div>
+              <div style="font-weight: 700; color: #0284c7; margin-top: 2px;" id="prof-salary">—</div>
+            </div>
+            <div style="background: var(--bg-card-2); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);">
+              <div style="color: var(--text-muted); font-size: 0.75rem;">Đơn nghỉ phép đã gửi</div>
+              <div style="font-weight: 700; margin-top: 2px;" id="prof-leave-count">0 đơn</div>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 8px; margin-top: 1rem;">
+            <button type="button" class="btn-primary" id="btn-prof-goto-payroll" style="flex: 1; height: 36px; font-size: 0.82rem;">Xem Bảng Lương Chi Tiết</button>
+            <button type="button" class="btn-secondary" id="btn-prof-print-payslip" style="flex: 1; height: 36px; font-size: 0.82rem; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: #0f172a; cursor: pointer; font-weight: 600;">In Phiếu Lương</button>
+          </div>
+        </div>
+
+        <!-- Form Đổi Mật Khẩu Cá Nhân -->
+        <div class="card" style="padding: 1.35rem;">
+          <h3 style="margin: 0 0 0.85rem; font-size: 1.02rem;">🔐 Đổi Mật Khẩu Cá Nhân</h3>
+          <form id="emp-change-pw-form" style="display: flex; flex-direction: column; gap: 0.75rem;">
+            <div>
+              <label for="prof-cur-pw" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 4px;">Mật khẩu hiện tại *</label>
+              <input type="password" id="prof-cur-pw" class="form-control" placeholder="Nhập mật khẩu đang dùng" required style="width: 100%;" />
+            </div>
+            <div>
+              <label for="prof-new-pw" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 4px;">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
+              <input type="password" id="prof-new-pw" class="form-control" placeholder="Nhập mật khẩu mới" minlength="6" required style="width: 100%;" />
+            </div>
+            <div>
+              <label for="prof-confirm-pw" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 4px;">Xác nhận mật khẩu mới *</label>
+              <input type="password" id="prof-confirm-pw" class="form-control" placeholder="Nhập lại mật khẩu mới" minlength="6" required style="width: 100%;" />
+            </div>
+            <div id="prof-pw-msg" style="font-size: 0.83rem;"></div>
+            <button type="submit" class="btn-primary" id="btn-submit-change-pw" style="height: 38px; font-weight: 700;">Cập Nhật Mật Khẩu</button>
+          </form>
+        </div>
+
+      </div>
+
+      <!-- Cột phải: Tóm Tắt Lương Tháng & Lịch Sử Chấm Công Cá Nhân -->
+      <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+        <div class="card" style="padding: 1.25rem;">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 1rem;">
+            <div>
+              <h3 style="margin: 0; font-size: 1.05rem;">📊 Tổng Quan Công & Lương Cá Nhân</h3>
+              <p style="margin: 3px 0 0; font-size: 0.8rem; color: var(--text-muted);">Tra cứu nhanh ngày công, lương tạm tính và lịch sử quét mặt theo tháng</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="month" id="prof-month-input" class="form-control" style="width: 160px;" />
+              <button type="button" class="btn-primary" id="btn-prof-load-month" style="height: 36px; padding: 0 14px; font-size: 0.82rem;">Xem</button>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;">
+            <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px;">
+              <div style="font-size: 0.74rem; color: #1e40af; font-weight: 600;">Ngày đi làm</div>
+              <div style="font-size: 1.2rem; font-weight: 800; color: #1d4ed8; margin-top: 2px;" id="prof-pay-present">0 ngày</div>
+            </div>
+            <div style="background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 8px; padding: 10px 12px;">
+              <div style="font-size: 0.74rem; color: #0f766e; font-weight: 600;">Nghỉ phép duyệt</div>
+              <div style="font-size: 1.2rem; font-weight: 800; color: #0d9488; margin-top: 2px;" id="prof-pay-leave">0 ngày</div>
+            </div>
+            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px;">
+              <div style="font-size: 0.74rem; color: #b45309; font-weight: 600;">Số lần đi trễ</div>
+              <div style="font-size: 1.2rem; font-weight: 800; color: #d97706; margin-top: 2px;" id="prof-pay-late">0 lần</div>
+            </div>
+            <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 12px;">
+              <div style="font-size: 0.74rem; color: #065f46; font-weight: 600;">Lương thực nhận</div>
+              <div style="font-size: 1.15rem; font-weight: 800; color: #059669; margin-top: 2px;" id="prof-pay-net">0 đ</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card data-table-card">
+          <div class="card-header" style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border);">
+            <h3 style="margin: 0; font-size: 1rem;">🕒 Lịch Sử Chấm Công Cá Nhân</h3>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Giờ Vào</th>
+                  <th>Giờ Ra</th>
+                  <th>Số Giờ</th>
+                  <th>Vị Trí GPS</th>
+                  <th>Trạng Thái</th>
+                </tr>
+              </thead>
+              <tbody id="prof-logs-tbody">
+                <tr><td colspan="6" class="td-empty">Đang tải lịch sử chấm công...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
   <div id="emp-context"
        data-id="{{ employee.id }}"
        data-code="{{ employee.emp_code }}"
@@ -531,6 +660,6 @@
       name: empCtx?.dataset.name || ""
     };
   </script>
-  <script src="/static/js/kiosk.js?v=3.0"></script>
+  <script src="/static/js/kiosk.js?v=4.4"></script>
 </body>
 </html>

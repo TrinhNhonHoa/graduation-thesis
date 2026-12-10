@@ -12,6 +12,7 @@ Phiên bản 3 (Website Chấm công & Quản trị Nhân sự toàn diện):
   - Tính toán ngày công & Bảng lương theo tháng cho từng nhân viên và toàn công ty
 """
 import os
+import json
 import sqlite3
 import calendar
 from datetime import datetime, timedelta
@@ -28,6 +29,7 @@ EMBEDDING_DIR.mkdir(parents=True, exist_ok=True)
 
 STANDARD_WORK_DAYS = 26  # Số ngày công chuẩn trong tháng
 LATE_PENALTY_VND = 50000  # Mức phạt mỗi lần đi trễ (VNĐ)
+SILENT_GRACE_MINUTES = 3  # Luật ngầm dung sai vào trễ / ra sớm (phút), Admin có thể điều chỉnh
 
 
 def get_db_connection():
@@ -183,6 +185,18 @@ def init_db():
         "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
         ("late_penalty_vnd", str(LATE_PENALTY_VND)),
     )
+    c.execute(
+        "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
+        ("silent_grace_minutes", str(SILENT_GRACE_MINUTES)),
+    )
+    c.execute(
+        "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
+        ("standard_work_days", str(STANDARD_WORK_DAYS)),
+    )
+    c.execute(
+        "INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)",
+        ("paid_holidays", "{}"),
+    )
 
     # Tạo tài khoản admin mặc định nếu chưa có
     c.execute("SELECT id FROM admins WHERE username = 'admin'")
@@ -317,7 +331,7 @@ def log_login_event(user_type, user_id, username, full_name, department="", ip_a
     return new_id
 
 
-def get_login_logs(limit=200, user_type=None, date_val=None):
+def get_login_logs(limit=200, user_type=None, date_val=None, emp_code=None):
     """Lấy danh sách lịch sử đăng nhập cho Quản lý xem báo cáo."""
     conn = get_db_connection()
     c = conn.cursor()
@@ -328,6 +342,10 @@ def get_login_logs(limit=200, user_type=None, date_val=None):
     if date_val:
         conditions.append("login_time LIKE ?")
         params.append(f"{date_val}%")
+    if emp_code:
+        conditions.append("(UPPER(username) LIKE UPPER(?) OR UPPER(full_name) LIKE UPPER(?))")
+        kw = f"%{emp_code.strip()}%"
+        params.extend([kw, kw])
     where_sql = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     params.append(limit)
     c.execute(f"SELECT * FROM login_logs {where_sql} ORDER BY id DESC LIMIT ?", params)
@@ -437,6 +455,20 @@ def update_employee(emp_id, emp_code, name, department, position, avatar_file=No
     c.execute(f"UPDATE employees SET {set_sql} WHERE id = ?", params)
     conn.commit()
     conn.close()
+
+
+def update_employee_password(emp_id: int, new_password: str) -> bool:
+    """Cập nhật mật khẩu cá nhân của nhân viên bằng mã hóa PBKDF2-SHA256."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE employees SET password_hash = ? WHERE id = ?",
+        (generate_password_hash(new_password), emp_id),
+    )
+    updated = cur.rowcount > 0
+    conn.commit()
+    conn.close()
+    return updated
 
 
 def delete_employee(emp_id):
@@ -648,12 +680,23 @@ def delete_employee_shift(assignment_id):
     conn.close()
 
 
-# ── Tính đúng giờ / đi trễ / về sớm ───────────────────────────────────────────
-def compute_shift_status(check_time_str: str, shift_start: str, shift_end: str, grace_minutes: int):
+# ── Tính đúng giờ / đi trễ / về sớm (Áp dụng luật ngầm dung sai) ──────────────
+def _parse_hms(time_str: str):
+    s = (time_str or "").strip()
+    if len(s) >= 8:
+        try:
+            return datetime.strptime(s[:8], "%H:%M:%S")
+        except Exception:
+            pass
+    return datetime.strptime(s[:5], "%H:%M")
+
+
+def compute_shift_status(check_time_str: str, shift_start: str, shift_end: str, grace_minutes: int = None):
     try:
-        check_t = datetime.strptime(check_time_str[:5], "%H:%M")
-        start_t = datetime.strptime(shift_start[:5], "%H:%M")
-        deadline = start_t + timedelta(minutes=grace_minutes)
+        silent_grace = get_silent_grace_minutes() if grace_minutes is None else max(0, int(grace_minutes))
+        check_t = _parse_hms(check_time_str)
+        start_t = _parse_hms(shift_start)
+        deadline = start_t + timedelta(minutes=silent_grace)
         if check_t <= deadline:
             return "Vào ca", "Đúng giờ"
         else:
@@ -662,28 +705,23 @@ def compute_shift_status(check_time_str: str, shift_start: str, shift_end: str, 
         return "Vào ca", "Hợp lệ"
 
 
-def compute_checkout_status(checkin_time_str: str, checkout_time_str: str, shift_end: str, prev_status: str):
-    """Tính số giờ làm việc và trạng thái khi Check-out."""
+def compute_checkout_status(checkin_time_str: str, checkout_time_str: str, shift_end: str, prev_status: str, grace_minutes: int = None):
+    """Tính số giờ làm việc và trạng thái khi Check-out (áp dụng luật ngầm dung sai ra sớm)."""
     work_hours = 0.0
     try:
-        t_in = datetime.strptime(checkin_time_str[:8], "%H:%M:%S")
-        t_out = datetime.strptime(checkout_time_str[:8], "%H:%M:%S")
+        t_in = _parse_hms(checkin_time_str)
+        t_out = _parse_hms(checkout_time_str)
         diff_sec = max(0.0, (t_out - t_in).total_seconds())
         work_hours = round(diff_sec / 3600.0, 2)
     except Exception:
-        try:
-            t_in = datetime.strptime(checkin_time_str[:5], "%H:%M")
-            t_out = datetime.strptime(checkout_time_str[:5], "%H:%M")
-            diff_sec = max(0.0, (t_out - t_in).total_seconds())
-            work_hours = round(diff_sec / 3600.0, 2)
-        except Exception:
-            work_hours = 0.0
+        work_hours = 0.0
 
     try:
-        out_hm = datetime.strptime(checkout_time_str[:5], "%H:%M")
-        end_hm = datetime.strptime(shift_end[:5], "%H:%M")
-        # Cho phép sai số 10 phút trước giờ kết thúc ca
-        if out_hm < (end_hm - timedelta(minutes=10)):
+        silent_grace = get_silent_grace_minutes() if grace_minutes is None else max(0, int(grace_minutes))
+        out_t = _parse_hms(checkout_time_str)
+        end_t = _parse_hms(shift_end)
+        # Luật ngầm: chấm ra sớm trong vòng silent_grace phút trước giờ kết thúc ca không tính Về sớm
+        if out_t < (end_t - timedelta(minutes=silent_grace)):
             if prev_status in ("Đi trễ", "Đi muộn"):
                 return work_hours, "Đi trễ & Về sớm"
             return work_hours, "Về sớm"
@@ -693,11 +731,12 @@ def compute_checkout_status(checkin_time_str: str, checkout_time_str: str, shift
     return work_hours, prev_status
 
 
-def compute_punctuality(check_time_str: str, shift_start: str, grace_minutes: int) -> str:
+def compute_punctuality(check_time_str: str, shift_start: str, grace_minutes: int = None) -> str:
     try:
-        check_t = datetime.strptime(check_time_str[:5], "%H:%M")
-        shift_t = datetime.strptime(shift_start[:5], "%H:%M")
-        deadline = shift_t + timedelta(minutes=grace_minutes)
+        silent_grace = get_silent_grace_minutes() if grace_minutes is None else max(0, int(grace_minutes))
+        check_t = _parse_hms(check_time_str)
+        shift_t = _parse_hms(shift_start)
+        deadline = shift_t + timedelta(minutes=silent_grace)
         return "Đúng giờ" if check_t <= deadline else "Đi trễ"
     except Exception:
         return "Không xác định"
@@ -783,13 +822,13 @@ def log_attendance(emp_id, emp_code, emp_name, similarity,
                 "note": loc_note,
             }
 
-    # Mặc định: Check-in (Vào ca)
+    # Mặc định: Check-in (Vào ca) — áp dụng luật ngầm dung sai hệ thống
     if shift_info:
         calc_type, calc_status = compute_shift_status(
             time_str,
             shift_info["start_time"],
             shift_info["end_time"],
-            shift_info["grace_minutes"],
+            grace_minutes=None,
         )
         check_type = "Vào ca"
         status = calc_status
@@ -1064,6 +1103,42 @@ def delete_leave_request(request_id):
     return deleted
 
 
+def has_overlapping_leave(emp_id, start_date, end_date) -> bool:
+    """Kiểm tra nhân viên đã có đơn nghỉ phép (Chờ duyệt / Đã duyệt) trùng khoảng ngày hay chưa."""
+    conn = get_db_connection()
+    c = conn.cursor()
+    c.execute("""
+        SELECT id FROM leave_requests
+        WHERE emp_id = ?
+          AND status IN ('Chờ duyệt', 'Đã duyệt')
+          AND leave_date <= ?
+          AND (CASE WHEN end_leave_date IS NULL OR end_leave_date = '' THEN leave_date ELSE end_leave_date END) >= ?
+        LIMIT 1
+    """, (emp_id, end_date, start_date))
+    row = c.fetchone()
+    conn.close()
+    return row is not None
+
+
+def is_duplicate_shift_name(shift_name, exclude_id=None) -> bool:
+    """Kiểm tra tên ca làm việc đã tồn tại hay chưa (không phân biệt hoa thường)."""
+    conn = get_db_connection()
+    c = conn.cursor()
+    if exclude_id is not None:
+        c.execute(
+            "SELECT id FROM shifts WHERE LOWER(TRIM(shift_name)) = LOWER(TRIM(?)) AND id != ? LIMIT 1",
+            (shift_name, exclude_id),
+        )
+    else:
+        c.execute(
+            "SELECT id FROM shifts WHERE LOWER(TRIM(shift_name)) = LOWER(TRIM(?)) LIMIT 1",
+            (shift_name,),
+        )
+    row = c.fetchone()
+    conn.close()
+    return row is not None
+
+
 def is_leave_approved(emp_id, date_str) -> bool:
     conn = get_db_connection()
     c = conn.cursor()
@@ -1116,6 +1191,67 @@ def set_late_penalty_vnd(amount: int) -> int:
     return clean_val
 
 
+def get_silent_grace_minutes() -> int:
+    val = get_setting("silent_grace_minutes", str(SILENT_GRACE_MINUTES))
+    try:
+        return max(0, min(60, int(float(val))))
+    except (TypeError, ValueError):
+        return SILENT_GRACE_MINUTES
+
+
+def set_silent_grace_minutes(minutes: int) -> int:
+    clean_val = max(0, min(60, int(minutes)))
+    set_setting("silent_grace_minutes", str(clean_val))
+    return clean_val
+
+
+def get_standard_work_days() -> int:
+    val = get_setting("standard_work_days", str(STANDARD_WORK_DAYS))
+    try:
+        return max(1, min(31, int(float(val))))
+    except (TypeError, ValueError):
+        return STANDARD_WORK_DAYS
+
+
+def set_standard_work_days(days: int) -> int:
+    clean_val = max(1, min(31, int(days)))
+    set_setting("standard_work_days", str(clean_val))
+    return clean_val
+
+
+def _load_all_paid_holidays_map() -> dict:
+    raw = get_setting("paid_holidays", "{}")
+    try:
+        data = json.loads(raw) if raw else {}
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def get_paid_holidays(month_str: str = None) -> list:
+    if not month_str:
+        month_str = datetime.now().strftime("%Y-%m")
+    all_map = _load_all_paid_holidays_map()
+    dates = all_map.get(month_str, [])
+    if not isinstance(dates, list):
+        return []
+    return sorted({str(d).strip() for d in dates if str(d).strip().startswith(month_str + "-")})
+
+
+def set_paid_holidays(month_str: str, dates: list) -> list:
+    clean_dates = sorted({
+        str(d).strip() for d in (dates or [])
+        if str(d).strip().startswith(month_str + "-") and len(str(d).strip()) == 10
+    })
+    all_map = _load_all_paid_holidays_map()
+    if clean_dates:
+        all_map[month_str] = clean_dates
+    else:
+        all_map.pop(month_str, None)
+    set_setting("paid_holidays", json.dumps(all_map, ensure_ascii=False))
+    return clean_dates
+
+
 # ── Tính toán Ngày công & Bảng lương (Payroll & Workdays) ─────────────────────
 def calculate_payroll(month_str=None, emp_id=None):
     """
@@ -1158,12 +1294,15 @@ def calculate_payroll(month_str=None, emp_id=None):
     year, mon = map(int, month_str.split("-"))
     _, days_in_month = calendar.monthrange(year, mon)
     month_dates = [f"{year:04d}-{mon:02d}-{d:02d}" for d in range(1, days_in_month + 1)]
+    std_days = get_standard_work_days()
+    paid_holidays_list = get_paid_holidays(month_str)
+    paid_holidays_set = set(paid_holidays_list)
 
     payroll_list = []
     for emp in emps:
         eid = emp["id"]
         base_salary = float(emp.get("base_salary") or 9000000)
-        daily_wage = base_salary / STANDARD_WORK_DAYS
+        daily_wage = base_salary / std_days
 
         c.execute("""
             SELECT * FROM attendance_logs
@@ -1202,13 +1341,17 @@ def calculate_payroll(month_str=None, emp_id=None):
             if "Về sớm" in st:
                 early_days += 1
 
-        # Đếm số ngày nghỉ phép đã duyệt trong tháng (không trùng ngày đi làm)
+        # Đếm số ngày nghỉ phép đã duyệt và ngày nghỉ lễ tính lương trong tháng (không trùng ngày đi làm)
         approved_leave_days = 0
+        holiday_days = 0
         for d_str in month_dates:
-            if d_str not in by_date and is_leave_approved(eid, d_str):
-                approved_leave_days += 1
+            if d_str not in by_date:
+                if is_leave_approved(eid, d_str):
+                    approved_leave_days += 1
+                elif d_str in paid_holidays_set:
+                    holiday_days += 1
 
-        total_paid_days = present_days + approved_leave_days
+        total_paid_days = present_days + approved_leave_days + holiday_days
         gross_pay = total_paid_days * daily_wage
         late_penalty_unit = get_late_penalty_vnd()
         late_penalty = late_days * late_penalty_unit
@@ -1224,10 +1367,12 @@ def calculate_payroll(month_str=None, emp_id=None):
             "shift_name": emp.get("shift_name") or "Ca Sáng",
             "month": month_str,
             "base_salary": round(base_salary, 0),
-            "standard_days": STANDARD_WORK_DAYS,
+            "standard_days": std_days,
             "daily_wage": round(daily_wage, 0),
             "present_days": present_days,
             "completed_days": completed_days,
+            "holiday_days": holiday_days,
+            "paid_holidays": paid_holidays_list,
             "on_time_days": on_time_days,
             "late_days": late_days,
             "late_count": late_days,

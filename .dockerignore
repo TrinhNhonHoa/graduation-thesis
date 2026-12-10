@@ -1,0 +1,31 @@
+# Môi trường ảo & cache
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+.agents/
+.taste-skill/
+skills-lock.json
+
+# Dữ liệu huấn luyện & kiểm thử (nặng ~3.4 GB — KHÔNG cần khi chạy Web)
+data/casia/
+data/casia_subset/
+data/lfw/
+data/processed/
+data/models/
+
+# Trọng số gốc dự phòng (đã có models/best_model.pth)
+external/InsightFace_Pytorch/work_space/
+
+# Tài liệu báo cáo, slide, sơ đồ, test case
+*.docx
+*.pdf
+*.xlsx
+*.pptx
+*.md
+IMG/
+SO_DO_BAO_CAO/
+results/

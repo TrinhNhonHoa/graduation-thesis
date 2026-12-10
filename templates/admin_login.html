@@ -6,67 +6,31 @@
   <title>Đăng Nhập Hệ Thống Chấm Công & Quản Trị — FaceID AI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/style.css?v=2.5" />
-  <style>
-    .role-tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      background: rgba(15, 23, 42, 0.7);
-      padding: 6px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      margin-bottom: 1.5rem;
-    }
-    .role-tab-btn {
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: none;
-      background: transparent;
-      color: var(--text-secondary);
-      font-weight: 700;
-      font-size: 0.88rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: all 0.2s ease;
-    }
-    .role-tab-btn.active {
-      background: linear-gradient(135deg, #2563eb, #4f46e5);
-      color: #fff;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
-    }
-    .role-tab-btn:hover:not(.active) {
-      color: var(--text);
-      background: rgba(255, 255, 255, 0.05);
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <link rel="stylesheet" href="/static/css/enterprise_hr.css?v=4.1" />
 </head>
-<body class="login-body">
+<body class="login-body erp-login-centered-body">
 
-  <div class="login-wrapper">
-    
-    <div class="login-card" style="max-width: 450px;">
-      <div class="login-brand">
-        <div class="login-icon">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+  <div class="erp-login-center-wrap">
+    <div class="erp-login-box erp-login-card-centered">
+      <div class="erp-login-card-head">
+        <div class="erp-brand-mark" style="margin:0 auto 12px;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/>
           </svg>
         </div>
-        <h2>Hệ Thống Chấm Công FaceID AI</h2>
-        <p id="login-subtitle">Chọn vai trò đăng nhập để sử dụng hệ thống</p>
+        <h2>FaceID HR</h2>
+        <p class="login-sub" id="login-subtitle">Đăng nhập hệ thống chấm công &amp; quản trị nhân sự</p>
       </div>
 
       <!-- Chuyển đổi luồng Nhân Viên / Quản Lý -->
       <div class="role-tabs">
         <button type="button" class="role-tab-btn active" id="tab-btn-emp">
-          <span>👤 Nhân Viên</span>
+          <span>Nhân Viên</span>
         </button>
         <button type="button" class="role-tab-btn" id="tab-btn-admin">
-          <span>🛡️ Người Quản Lý</span>
+          <span>Người Quản Lý</span>
         </button>
       </div>
 
@@ -96,14 +60,10 @@
 
         <button type="submit" class="btn-primary btn-block" id="btn-submit-emp-login">
           <span>Đăng Nhập Cổng Nhân Viên</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
-          </svg>
         </button>
 
         <div class="login-meta-tip">
-          <p>💡 Mật khẩu mặc định của nhân viên: <code>123456</code></p>
-          <p style="margin-top:4px;font-size:.76rem;color:var(--text-muted);">Sau khi đăng nhập: Quét mặt Check-in / Check-out, nộp đơn nghỉ phép xác thực FaceID & xem bảng lương.</p>
+          <p>🔒 Sử dụng Mã nhân viên và mật khẩu cá nhân được cấp. Liên hệ Phòng Nhân sự nếu quên mật khẩu.</p>
         </div>
       </form>
 
@@ -131,21 +91,15 @@
 
         <div id="login-error" class="login-alert hidden"></div>
 
-        <button type="submit" class="btn-primary btn-block" id="btn-submit-login" style="background: linear-gradient(135deg, #7c3aed, #4f46e5);">
+        <button type="submit" class="btn-primary btn-block" id="btn-submit-login" style="background:#0f172a;border-color:#0f172a;">
           <span>Đăng Nhập Cổng Quản Lý</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
-          </svg>
         </button>
 
         <div class="login-meta-tip">
-          <p>🛡️ Mặc định Quản lý: tài khoản <code>admin</code> • mật khẩu <code>admin123</code></p>
-          <p style="margin-top:4px;font-size:.76rem;color:var(--text-muted);">Dành cho Quản trị viên: Thêm/sửa/xóa nhân viên, duyệt nghỉ phép, xem báo cáo đăng nhập & bảng lương.</p>
+          <p>🛡️ Khu vực dành riêng cho Quản trị viên & Phòng Nhân sự.</p>
         </div>
       </form>
-
     </div>
-
   </div>
 
   <script>

@@ -14,177 +14,99 @@
 
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="/static/css/style.css?v=2.4" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3.1" />
+  <link rel="stylesheet" href="/static/css/enterprise_hr.css?v=4.2" />
 
 </head>
 
 <body class="admin-body">
 
+  <div class="erp-layout">
+    <div class="erp-sidebar-backdrop" id="erp-sidebar-backdrop"></div>
 
-
-  <!-- ── Admin Header ────────────────────────────────────────────────── -->
-
-  <header class="header admin-header">
-
-    <div class="header-inner">
-
-      <div class="logo">
-
-        <div class="logo-icon admin-badge-icon">
-
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
+    <!-- ── Executive Navy Left Sidebar ──────────────────────────────── -->
+    <aside class="erp-sidebar" id="erp-sidebar">
+      <div class="erp-sidebar-brand">
+        <div class="erp-brand-mark">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-
           </svg>
-
         </div>
-
         <div>
-
-          <span class="logo-title">FaceID Admin</span>
-
-          <span class="logo-subtitle">Cổng Quản Trị Hệ Thống</span>
-
+          <span class="erp-brand-title">FaceID HR</span>
+          <span class="erp-brand-sub">Enterprise Admin</span>
         </div>
-
       </div>
 
+      <nav class="erp-sidebar-nav" aria-label="Điều hướng quản trị">
+        <div class="erp-nav-group-label">Nhân sự &amp; Chấm công</div>
+        <button class="tab-btn active" data-tab="employees">
+          <span>Quản Lý Nhân Viên</span>
+        </button>
 
+        <button class="tab-btn" data-tab="shifts">
+          <span>Ca Làm Việc</span>
+        </button>
 
-      <div class="admin-user-nav">
+        <button class="tab-btn" data-tab="attendance">
+          <span>Lịch Chấm Công</span>
+        </button>
 
-        <span class="admin-user-tag">
+        <div class="erp-nav-group-label">Nghiệp vụ &amp; Lương</div>
+        <button class="tab-btn" data-tab="leaves">
+          <span>Duyệt Nghỉ Phép</span>
+        </button>
 
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button class="tab-btn" data-tab="payroll">
+          <span>Bảng Lương &amp; Ngày Công</span>
+        </button>
 
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+        <button class="tab-btn" data-tab="stats">
+          <span>Thống Kê Báo Cáo</span>
+        </button>
 
-          </svg>
+        <div class="erp-nav-group-label">Bảo mật &amp; Kiểm toán</div>
+        <button class="tab-btn" data-tab="login-logs">
+          <span>Báo Cáo Đăng Nhập</span>
+        </button>
+      </nav>
 
-          Xin chào, <strong>{{ admin_name }}</strong>
-
-        </span>
-
-        <a href="/api/admin/logout" class="btn-logout" id="btn-logout">
-
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-
-          </svg>
-
+      <div class="erp-sidebar-footer">
+        <div class="erp-admin-profile">
+          <div class="erp-admin-avatar">AD</div>
+          <div>
+            <span class="erp-admin-name">{{ admin_name }}</span>
+            <span class="erp-admin-role">Quản trị viên hệ thống</span>
+          </div>
+        </div>
+        <a href="/api/admin/logout" class="erp-sidebar-logout" id="btn-logout">
           Đăng Xuất
-
         </a>
-
       </div>
+    </aside>
 
-    </div>
+    <!-- ── Main Light Workspace ─────────────────────────────────────── -->
+    <div class="erp-main">
+      <header class="erp-topbar">
+        <div class="erp-topbar-left">
+          <button type="button" class="erp-mobile-menu-btn" id="erp-mobile-menu-btn" aria-label="Mở menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <span class="erp-page-title" id="erp-page-title">Quản Lý Nhân Viên</span>
+        </div>
+        <div class="erp-topbar-right">
+          <span class="erp-status-chip">
+            <span class="erp-status-dot"></span>
+            Hệ thống trực tuyến
+          </span>
+        </div>
+      </header>
 
-  </header>
-
-
-
-  <!-- ── Main Dashboard Container ────────────────────────────────────── -->
-
-  <main class="admin-container">
-
-
-
-    <!-- Admin Navigation Tabs -->
-
-    <div class="admin-tabs">
-
-      <button class="tab-btn active" data-tab="employees">
-
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-
-        </svg>
-
-        Quản Lý Nhân Viên
-
-      </button>
-
-      <button class="tab-btn" data-tab="shifts">
-
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-
-        </svg>
-
-        Ca Làm Việc
-
-      </button>
-
-      <button class="tab-btn" data-tab="leaves">
-
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
-
-        </svg>
-
-        Duyệt Nghỉ Phép
-
-      </button>
-
-      <button class="tab-btn" data-tab="attendance">
-
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-
-        </svg>
-
-        Lịch Chấm Công
-
-      </button>
-
-      <button class="tab-btn" data-tab="stats">
-
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-          <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
-
-        </svg>
-
-        Thống Kê Báo Cáo
-
-      </button>
-
-      <button class="tab-btn" data-tab="payroll">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
-        </svg>
-        Bảng Lương & Ngày Công
-      </button>
-
-      <button class="tab-btn" data-tab="login-logs">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-        </svg>
-        Báo Cáo Đăng Nhập
-      </button>
-
-      <button class="tab-btn" data-tab="overview">
-
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-
-        </svg>
-
-        Hệ Thống
-
-      </button>
-
-    </div>
+      <main class="admin-container">
 
 
 
@@ -221,15 +143,7 @@
         <div class="toolbar-actions">
 
           <button class="btn-primary" id="btn-open-add-emp">
-
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-
-            </svg>
-
             Thêm Nhân Viên Mới
-
           </button>
 
         </div>
@@ -322,39 +236,15 @@
           <div class="print-actions">
 
             <button class="btn-action-print" id="btn-print-report" title="In báo cáo chấm công chuẩn form">
-
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-                <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
-
-              </svg>
-
               In Bảng Chấm Công
-
             </button>
 
             <button class="btn-action-export" id="btn-export-csv" title="Xuất file CSV/Excel">
-
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-
-              </svg>
-
               Xuất CSV
-
             </button>
 
             <button class="btn-action-add" id="btn-open-add-attendance" title="Thêm lượt chấm công thủ công">
-
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-
-              </svg>
-
               Thêm Lượt
-
             </button>
 
           </div>
@@ -603,26 +493,33 @@
 
           <h3 style="margin:0;font-size:1.15rem;font-weight:700;">Danh Sách Ca Làm Việc</h3>
 
-          <p style="margin:4px 0 0;font-size:.82rem;color:var(--text-muted);">Cấu hình khung giờ làm việc và thời gian dung sai (Grace Minutes) cho từng ca</p>
+          <p style="margin:4px 0 0;font-size:.82rem;color:var(--text-muted);">Cấu hình khung giờ làm việc cho từng ca và quy tắc dung sai nội bộ</p>
 
         </div>
 
         <div class="toolbar-actions">
 
           <button class="btn-primary" id="btn-open-add-shift">
-
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-
-            </svg>
-
             Thêm Ca Mới
-
           </button>
 
         </div>
 
+      </div>
+
+      <!-- Cấu hình Luật Ngầm Dung Sai Vào Trễ / Ra Sớm (Chỉ Admin điều chỉnh) -->
+      <div class="card" style="padding:1rem 1.25rem;margin-bottom:1.25rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;border-left:4px solid #0284c7;">
+        <div>
+          <div style="font-size:.95rem;font-weight:700;color:#0f172a;">Quy Tắc Dung Sai Ngầm Vào Trễ / Ra Sớm (Nội Bộ Quản Trị)</div>
+          <p style="margin:3px 0 0;font-size:.8rem;color:var(--text-muted);">
+            Chấm vào muộn hoặc chấm ra sớm trong khoảng thời gian này sẽ tự động tính Đúng giờ / Đủ giờ (không hiển thị thông báo cho nhân viên).
+          </p>
+        </div>
+        <div style="display:flex;align-items:center;gap:.6rem;">
+          <label for="admin-silent-grace-input" style="font-size:.84rem;font-weight:600;color:#334155;white-space:nowrap;">Thời gian dung sai (phút):</label>
+          <input type="number" id="admin-silent-grace-input" class="form-control" value="3" min="0" max="60" step="1" style="width:85px;text-align:center;font-weight:700;" />
+          <button type="button" class="btn-primary" id="btn-save-silent-grace" style="height:36px;padding:0 14px;font-size:.84rem;">Lưu Cấu Hình</button>
+        </div>
       </div>
 
 
@@ -1093,7 +990,7 @@
 
             <div class="stat-label">Nghỉ Phép Hợp Lệ (Đã Duyệt)</div>
 
-            <div class="stat-value" id="stat-leave-count" style="color:#a855f7;">0</div>
+            <div class="stat-value" id="stat-leave-count" style="color:#22d3ee;">0</div>
 
           </div>
 
@@ -1168,15 +1065,52 @@
           <h3 style="margin:0;font-size:1.15rem;font-weight:700;">💰 Bảng Tổng Hợp Ngày Công & Tính Lương Nhân Viên</h3>
           <p style="margin:4px 0 0;font-size:.82rem;color:var(--text-muted);">Tự động tổng hợp số ngày đi làm, số giờ làm (Check-in/Check-out), ngày nghỉ phép được duyệt và khấu trừ đi trễ</p>
         </div>
-        <div class="toolbar-actions" style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
+        <div class="toolbar-actions" style="display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;">
+          <div style="position:relative;display:flex;align-items:center;">
+            <input type="text" id="admin-payroll-search" class="form-control" placeholder="Tìm Mã NV (VD: NV001) hoặc tên..." style="width:235px;padding:.42rem 2rem .42rem .75rem;font-size:.85rem;" />
+            <button type="button" id="btn-clear-payroll-search" title="Xóa tìm kiếm" style="position:absolute;right:6px;background:none;border:none;color:#64748b;cursor:pointer;font-size:1rem;line-height:1;display:none;">&times;</button>
+          </div>
           <div style="display:flex;align-items:center;gap:.45rem;background:var(--bg-elevated);padding:.35rem .65rem;border-radius:.5rem;border:1px solid var(--border);">
-            <label for="admin-late-penalty-input" style="font-size:.82rem;font-weight:600;color:#fbbf24;white-space:nowrap;">⚖️ Phạt đi trễ (đ/lần):</label>
-            <input type="number" id="admin-late-penalty-input" class="form-control" value="50000" min="0" step="10000" style="width:120px;padding:.35rem .5rem;font-size:.85rem;" />
+            <label for="admin-late-penalty-input" style="font-size:.82rem;font-weight:700;color:#b45309;white-space:nowrap;">⚖️ Phạt đi trễ (đ/lần):</label>
+            <input type="number" id="admin-late-penalty-input" class="form-control" value="50000" min="0" max="5000000" step="10000" style="width:120px;padding:.35rem .5rem;font-size:.85rem;" />
             <button type="button" class="btn-ghost-sm" id="btn-save-late-penalty" style="white-space:nowrap;">Lưu Mức Phạt</button>
           </div>
           <label for="admin-payroll-month" style="font-size:.85rem;font-weight:600;">Tháng:</label>
-          <input type="month" id="admin-payroll-month" class="form-control" style="width:165px;" />
+          <input type="month" id="admin-payroll-month" class="form-control" style="width:160px;" />
           <button class="btn-primary" id="btn-load-admin-payroll">Tính Lương Tháng</button>
+        </div>
+      </div>
+
+      <!-- Cấu hình Công Chuẩn & Lịch Nghỉ Lễ Tính Lương (Áp dụng chung) -->
+      <div class="card" style="padding:1rem 1.25rem;margin-bottom:1.15rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
+          <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
+            <label for="admin-std-days-input" style="font-size:.86rem;font-weight:700;color:#0f172a;white-space:nowrap;">Số ngày công chuẩn/tháng:</label>
+            <input type="number" id="admin-std-days-input" class="form-control" value="26" min="1" max="31" step="1" style="width:76px;text-align:center;font-weight:700;" />
+            <button type="button" class="btn-ghost-sm" id="btn-save-std-days" style="height:34px;padding:0 12px;">Lưu Công Chuẩn</button>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;">
+            <span style="font-size:.84rem;color:#334155;">
+              Nghỉ lễ tính lương (<strong id="holiday-cal-month-label">—</strong>):
+              <strong id="holiday-selected-count" style="color:#0284c7;">0 ngày</strong>
+            </span>
+            <button type="button" class="btn-primary" id="btn-toggle-holiday-cal" style="height:34px;padding:0 14px;font-size:.83rem;">Chọn Lịch Nghỉ Lễ</button>
+          </div>
+        </div>
+
+        <!-- Lịch chọn ngày nghỉ lễ tính lương (ẩn mặc định, bấm nút để mở) -->
+        <div id="holiday-calendar-panel" class="hidden" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border);">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;margin-bottom:.75rem;">
+            <div style="font-size:.82rem;color:var(--text-muted);">
+              Nhấp vào từng ngày trên lịch để chọn/bỏ chọn <strong>Ngày nghỉ lễ có hưởng lương</strong> (nhân viên không cần điểm danh vẫn tự động được tính 1 công).
+            </div>
+            <div style="display:flex;gap:.5rem;">
+              <button type="button" class="btn-ghost-sm" id="btn-clear-holidays">Bỏ Chọn Tất Cả</button>
+              <button type="button" class="btn-primary" id="btn-save-holidays" style="height:32px;padding:0 14px;font-size:.82rem;">Lưu Lịch Nghỉ Lễ</button>
+            </div>
+          </div>
+          <div id="holiday-calendar-grid" style="display:grid;grid-template-columns:repeat(7, minmax(42px, 1fr));gap:6px;max-width:520px;"></div>
         </div>
       </div>
 
@@ -1196,10 +1130,11 @@
                 <th style="text-align:center;">Đi Trễ</th>
                 <th style="text-align:right;">Phạt Trễ</th>
                 <th style="text-align:right;">Lương Thực Nhận</th>
+                <th style="width: 110px; text-align:center;">Chi Tiết</th>
               </tr>
             </thead>
             <tbody id="admin-payroll-tbody">
-              <tr><td colspan="11" class="td-empty">Đang tải bảng lương...</td></tr>
+              <tr><td colspan="12" class="td-empty">Đang tải bảng lương...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1215,11 +1150,12 @@
           <h3 style="margin:0;font-size:1.15rem;font-weight:700;">🔐 Báo Cáo Lịch Sử Đăng Nhập Hệ Thống</h3>
           <p style="margin:4px 0 0;font-size:.82rem;color:var(--text-muted);">Theo dõi thời gian, địa chỉ IP, thiết bị và trạng thái đăng nhập của Nhân viên & Quản trị viên</p>
         </div>
-        <div class="toolbar-actions" style="display:flex;gap:.75rem;align-items:center;">
-          <select id="login-log-role-filter" class="form-control" style="width:165px;">
+        <div class="toolbar-actions" style="display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="login-log-emp-filter" class="form-control" placeholder="Mã NV / Tài khoản (VD: NV001)" style="width:210px;" />
+          <select id="login-log-role-filter" class="form-control" style="width:155px;">
             <option value="all">Tất cả vai trò</option>
-            <option value="employee">👤 Nhân viên</option>
-            <option value="admin">🛡️ Quản trị viên</option>
+            <option value="employee">Nhân viên</option>
+            <option value="admin">Quản trị viên</option>
           </select>
           <input type="date" id="login-log-date-filter" class="form-control" style="width:155px;" title="Lọc theo ngày" />
           <button class="btn-primary" id="btn-load-login-logs">Lọc Báo Cáo</button>
@@ -1250,111 +1186,9 @@
       </div>
     </section>
 
-    <section class="tab-pane" id="tab-overview">
-
-      <div class="stat-grid">
-
-        <div class="stat-card">
-
-          <div class="stat-icon-wrap bg-purple">
-
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-
-            </svg>
-
-          </div>
-
-          <div>
-
-            <div class="stat-label">Tổng Nhân Viên</div>
-
-            <div class="stat-value" id="stat-total-emp">0</div>
-
-          </div>
-
-        </div>
-
-
-
-        <div class="stat-card">
-
-          <div class="stat-icon-wrap bg-green">
-
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-              <polyline points="20 6 9 17 4 12"/>
-
-            </svg>
-
-          </div>
-
-          <div>
-
-            <div class="stat-label">Lượt Chấm Công Hôm Nay</div>
-
-            <div class="stat-value" id="stat-today-logs">0</div>
-
-          </div>
-
-        </div>
-
-
-
-        <div class="stat-card">
-
-          <div class="stat-icon-wrap bg-blue">
-
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-              <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
-
-            </svg>
-
-          </div>
-
-          <div>
-
-            <div class="stat-label">Mô Hình AI</div>
-
-            <div class="stat-value small">{{ model_name }}</div>
-
-          </div>
-
-        </div>
-
-
-
-        <div class="stat-card">
-
-          <div class="stat-icon-wrap bg-amber">
-
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-
-              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
-
-            </svg>
-
-          </div>
-
-          <div>
-
-            <div class="stat-label">Thiết Bị Xử Lý</div>
-
-            <div class="stat-value small">{{ device|upper }}</div>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </section>
-
-
-
-  </main>
+      </main>
+    </div><!-- /.erp-main -->
+  </div><!-- /.erp-layout -->
 
 
 
@@ -1433,11 +1267,11 @@
           <div class="form-row" style="margin-bottom:0.85rem;">
           <div class="form-group col-half">
             <label for="emp-form-password" style="font-weight:600;">Mật Khẩu Đăng Nhập NV</label>
-            <input type="text" id="emp-form-password" class="form-control" placeholder="Mặc định: 123456 (Để trống = giữ nguyên)" />
+            <input type="text" id="emp-form-password" class="form-control" minlength="6" maxlength="64" placeholder="Mặc định: 123456 (Để trống = giữ nguyên, ≥ 6 ký tự)" />
           </div>
           <div class="form-group col-half">
             <label for="emp-form-salary" style="font-weight:600;">Lương Cơ Bản (VNĐ/Tháng)</label>
-            <input type="number" id="emp-form-salary" class="form-control" value="9000000" min="0" step="500000" required />
+            <input type="number" id="emp-form-salary" class="form-control" value="9000000" min="0" max="500000000" step="500000" required />
           </div>
         </div>
         <label for="emp-form-shift" style="font-weight:600;">Ca Làm Việc Cố Định <span class="required">*</span></label>
@@ -1476,9 +1310,9 @@
 
             <div class="capture-tabs">
 
-              <button type="button" class="btn-cap-tab active" id="tab-cap-camera">🎥 Quét Khuôn Mặt (Camera)</button>
+              <button type="button" class="btn-cap-tab active" id="tab-cap-camera">Quét Khuôn Mặt (Camera)</button>
 
-              <button type="button" class="btn-cap-tab" id="tab-cap-upload">📁 Tải File Ảnh</button>
+              <button type="button" class="btn-cap-tab" id="tab-cap-upload">Tải File Ảnh</button>
 
             </div>
 
@@ -1541,9 +1375,7 @@
               <div class="modal-cam-actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
 
                 <button type="button" class="btn-primary-sm" id="btn-start-face-scan" style="background:linear-gradient(135deg, #2563eb, #1d4ed8);font-weight:700;padding:8px 18px;font-size:0.85rem;box-shadow:0 4px 12px rgba(37,99,235,0.35);">
-
-                  🎥 Bắt Đầu Quét Khuôn Mặt
-
+                  Bắt Đầu Quét Khuôn Mặt
                 </button>
 
                 <button type="button" class="btn-ghost-sm hidden" id="btn-stop-face-scan" style="font-size:0.82rem;">Dừng Quét</button>
@@ -1560,7 +1392,7 @@
 
               <div style="background:var(--bg-card-2);padding:14px;border-radius:8px;border:1px solid var(--border);">
 
-                <label style="font-size:.82rem;font-weight:600;display:block;margin-bottom:6px;color:#93c5fd;">Tải Ảnh Chân Dung Nhân Viên (1 ảnh rõ mặt) *</label>
+                <label style="font-size:.82rem;font-weight:600;display:block;margin-bottom:6px;color:#0369a1;">Tải Ảnh Chân Dung Nhân Viên (1 ảnh rõ mặt) *</label>
 
                 <input type="file" id="input-single-avatar" accept="image/*" class="form-control" style="font-size:.82rem;padding:8px;" />
 
@@ -1602,7 +1434,7 @@
 
               </div>
 
-              <button type="button" class="btn-ghost-sm" id="btn-rescan-face" style="font-size:.75rem;padding:4px 10px;">🔄 Quét Lại</button>
+              <button type="button" class="btn-ghost-sm" id="btn-rescan-face" style="font-size:.75rem;padding:4px 10px;">Quét Lại</button>
 
             </div>
 
@@ -2064,7 +1896,7 @@
 
       <form id="admin-leave-form" class="modal-body">
 
-        <div style="font-size:.82rem;line-height:1.5;margin-bottom:1rem;padding:.65rem .85rem;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);border-radius:.5rem;color:#fcd34d;">
+        <div style="font-size:.82rem;line-height:1.5;margin-bottom:1rem;padding:.65rem .85rem;background:#fffbeb;border:1px solid #fde68a;border-radius:.5rem;color:#92400e;">
 
           Dành cho trường hợp đột xuất / bất khả kháng (ốm đau, hiếu hỷ, tai nạn, công tác gấp, bổ sung công...). <strong>Không bị giới hạn nộp trước 3 ngày và không yêu cầu quét FaceID.</strong>
 
@@ -2136,7 +1968,7 @@
 
         </div>
 
-        <div id="admin-leave-days-info" style="font-size:.8rem;color:#60a5fa;margin:-.35rem 0 .85rem;font-weight:600;">Tổng số ngày nghỉ: 1 ngày</div>
+        <div id="admin-leave-days-info" style="font-size:.8rem;color:#0369a1;margin:-.35rem 0 .85rem;font-weight:600;">Tổng số ngày nghỉ: 1 ngày</div>
 
 
 
@@ -2144,7 +1976,7 @@
 
           <label for="admin-leave-reason">Lý Do Chi Tiết <span style="color:#ef4444;">*</span></label>
 
-          <textarea id="admin-leave-reason" class="form-control" rows="2" placeholder="VD: Nhân viên nhập viện cấp cứu, đã gọi điện báo trực tiếp cho quản lý..." required></textarea>
+          <textarea id="admin-leave-reason" class="form-control" rows="2" minlength="5" maxlength="500" placeholder="VD: Nhân viên nhập viện cấp cứu, đã gọi điện báo trực tiếp cho quản lý..." required></textarea>
 
         </div>
 
@@ -2186,11 +2018,54 @@
 
 
 
+  <!-- ════════════════════════════════════════════════════════════════
+       MODAL: PHIẾU LƯƠNG CHI TIẾT TỪNG NHÂN VIÊN
+       ════════════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay hidden" id="employee-payslip-modal">
+    <div class="modal-card" style="max-width:760px;width:95%;">
+      <div class="modal-header">
+        <h3 id="payslip-modal-title">💰 Phiếu Lương Chi Tiết Nhân Viên</h3>
+        <button class="modal-close" id="btn-close-payslip-modal">&times;</button>
+      </div>
+      <div class="modal-body" id="payslip-modal-body" style="max-height:76vh;overflow-y:auto;">
+      </div>
+      <div class="modal-footer" style="display:flex;gap:.75rem;justify-content:flex-end;">
+        <button type="button" class="btn-ghost" id="btn-cancel-payslip-modal">Đóng</button>
+        <button type="button" class="btn-primary" id="btn-print-payslip">In Phiếu Lương</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
 
 
-  <script src="/static/js/admin.js?v=3.0"></script>
+  <script>
+    (function () {
+      const sidebar = document.getElementById('erp-sidebar');
+      const backdrop = document.getElementById('erp-sidebar-backdrop');
+      const menuBtn = document.getElementById('erp-mobile-menu-btn');
+      const titleEl = document.getElementById('erp-page-title');
+      function closeDrawer() {
+        if (sidebar) sidebar.classList.remove('open');
+        if (backdrop) backdrop.classList.remove('show');
+      }
+      if (menuBtn) {
+        menuBtn.addEventListener('click', () => {
+          sidebar.classList.toggle('open');
+          backdrop.classList.toggle('show');
+        });
+      }
+      if (backdrop) backdrop.addEventListener('click', closeDrawer);
+      document.querySelectorAll('.erp-sidebar .tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (titleEl) titleEl.textContent = btn.textContent.trim();
+          closeDrawer();
+        });
+      });
+    })();
+  </script>
+  <script src="/static/js/admin.js?v=4.6"></script>
 
 </body>
 

@@ -22,10 +22,11 @@ function showToast(msg, type = 'info') {
 }
 
 // ── Tab Navigation ──────────────────────────────────────────────────────────
-document.querySelectorAll('.admin-tabs .tab-btn').forEach(btn => {
+const adminNavButtons = document.querySelectorAll('.erp-sidebar-nav .tab-btn, .admin-tabs .tab-btn');
+adminNavButtons.forEach(btn => {
   btn.addEventListener('click', () => {
     const tabName = btn.dataset.tab;
-    document.querySelectorAll('.admin-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+    adminNavButtons.forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
 
     btn.classList.add('active');
@@ -49,7 +50,6 @@ document.querySelectorAll('.admin-tabs .tab-btn').forEach(btn => {
     }
     if (tabName === 'payroll') loadAdminPayroll();
     if (tabName === 'login-logs') loadAdminLoginLogs();
-    if (tabName === 'overview') loadOverviewStats();
   });
 });
 
@@ -148,7 +148,7 @@ function resetEnrollmentData() {
   }
   if (btnStartFaceScan) {
     btnStartFaceScan.classList.remove('hidden');
-    btnStartFaceScan.innerHTML = '🎥 Bắt Đầu Quét Khuôn Mặt';
+    btnStartFaceScan.innerHTML = 'Bắt Đầu Quét Khuôn Mặt';
     btnStartFaceScan.disabled = false;
   }
   if (btnStopFaceScan) btnStopFaceScan.classList.add('hidden');
@@ -161,7 +161,6 @@ async function loadEmployees() {
     const data = await res.json();
     allEmployees = data.employees || [];
     renderEmployeesTable(allEmployees);
-    document.getElementById('stat-total-emp').textContent = allEmployees.length;
   } catch (err) {
     employeesTbody.innerHTML = `<tr><td colspan="7" class="td-empty">${err.message}</td></tr>`;
   }
@@ -188,7 +187,7 @@ function renderEmployeesTable(list) {
         <td>${emp.department || '<span class="text-muted">—</span>'}</td>
         <td>${emp.position || '<span class="text-muted">—</span>'}</td>
         <td><span class="badge" style="background:var(--bg-elevated);border:1px solid var(--border);font-size:.76rem;font-weight:600;">${emp.shift_name || 'Ca Sáng'}</span></td>
-        <td style="font-weight:700;color:#34d399;">${Number(emp.base_salary || 9000000).toLocaleString('vi-VN')} đ</td>
+        <td style="font-weight:700;color:#059669;">${Number(emp.base_salary || 9000000).toLocaleString('vi-VN')} đ</td>
         <td>${created}</td>
         <td>
           <div class="action-buttons">
@@ -250,7 +249,7 @@ window.openEditEmployeeModal = function(id) {
   }
 
   if (btnStartFaceScan) {
-    btnStartFaceScan.innerHTML = '🎥 Quét Lại Khuôn Mặt';
+    btnStartFaceScan.innerHTML = 'Quét Lại Khuôn Mặt';
   }
 
   stopModalCamera();
@@ -455,7 +454,7 @@ async function startFaceScanEnrollment() {
 
     // Bước 2: Quay nhẹ sang trái
     await new Promise(r => setTimeout(r, 600));
-    updateScanStep(50, 'Bước 2/3: Quay nhẹ sang trái', 'scan-left', '👈 Quay nhẹ mặt sang TRÁI (15-30°)...', '#a855f7');
+    updateScanStep(50, 'Bước 2/3: Quay nhẹ sang trái', 'scan-left', '👈 Quay nhẹ mặt sang TRÁI (15-30°)...', '#22d3ee');
     await new Promise(r => setTimeout(r, 1200));
     const frameLeft = await captureCurrentFrame();
     faceEnrollmentData.frames.push(frameLeft);
@@ -485,7 +484,7 @@ async function startFaceScanEnrollment() {
     isScanningFace = false;
     if (btnStartFaceScan) {
       btnStartFaceScan.classList.remove('hidden');
-      btnStartFaceScan.innerHTML = '🔄 Quét Lại Khuôn Mặt';
+      btnStartFaceScan.innerHTML = 'Quét Lại Khuôn Mặt';
     }
     if (btnStopFaceScan) btnStopFaceScan.classList.add('hidden');
   }
@@ -705,7 +704,6 @@ async function loadAttendance() {
     const data = await res.json();
     allAttendanceLogs = data.logs || [];
     renderAttendanceTable(allAttendanceLogs);
-    document.getElementById('stat-today-logs').textContent = allAttendanceLogs.length;
   } catch (err) {
     attendanceTbody.innerHTML = `<tr><td colspan="11" class="td-empty">${err.message}</td></tr>`;
   }
@@ -749,10 +747,10 @@ function renderAttendanceTable(logs) {
         <td style="text-align: center; color: var(--text-muted);">${index + 1}</td>
         <td><span class="code-badge">${log.emp_code}</span></td>
         <td><strong>${log.emp_name}</strong><br/><small class="text-muted">${log.department || ''}</small></td>
-        <td><span style="font-size:0.8rem;font-weight:600;color:#93c5fd;">${log.shift_name || 'Ca chuẩn'}</span></td>
+        <td><span style="font-size:0.8rem;font-weight:600;color:#0369a1;">${log.shift_name || 'Ca chuẩn'}</span></td>
         <td>${log.date}</td>
-        <td style="font-weight: 700; color: #34d399;">${log.time || '—'}</td>
-        <td style="font-weight: 700; color: #fbbf24;">${log.check_out_time || '<span class="text-muted">—</span>'}</td>
+        <td style="font-weight: 700; color: #059669;">${log.time || '—'}</td>
+        <td style="font-weight: 700; color: #b45309;">${log.check_out_time || '<span class="text-muted">—</span>'}</td>
         <td><strong>${workHours}</strong></td>
         <td style="font-size: 0.78rem; color: var(--text-secondary); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${locText}">📍 ${locText}</td>
         <td><span class="tag-status ${statusClass}">${log.status || 'Đúng giờ'}</span></td>
@@ -950,7 +948,54 @@ const assignShiftDate     = document.getElementById('assign-shift-date');
 const assignShiftEnd      = document.getElementById('assign-shift-end');
 const btnAssignShift      = document.getElementById('btn-assign-shift');
 
+async function loadSilentGraceSetting() {
+  const input = document.getElementById('admin-silent-grace-input');
+  if (!input) return;
+  try {
+    const res = await fetch('/api/admin/settings/attendance');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.silent_grace_minutes !== undefined) {
+        input.value = data.silent_grace_minutes;
+      }
+    }
+  } catch (e) { /* ignore */ }
+}
+
+const btnSaveSilentGrace = document.getElementById('btn-save-silent-grace');
+if (btnSaveSilentGrace) {
+  btnSaveSilentGrace.addEventListener('click', async () => {
+    const input = document.getElementById('admin-silent-grace-input');
+    const minutes = parseInt(input?.value, 10);
+    if (isNaN(minutes) || minutes < 0 || minutes > 60) {
+      showToast('Thời gian dung sai phải từ 0 đến 60 phút.', 'error');
+      return;
+    }
+    btnSaveSilentGrace.disabled = true;
+    btnSaveSilentGrace.textContent = 'Đang lưu...';
+    try {
+      const res = await fetch('/api/admin/settings/attendance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ silent_grace_minutes: minutes }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message || 'Đã cập nhật dung sai ngầm thành công.', 'success');
+      } else {
+        showToast(data.error || 'Không thể lưu cấu hình.', 'error');
+      }
+    } catch (e) {
+      showToast('Lỗi kết nối máy chủ.', 'error');
+    } finally {
+      btnSaveSilentGrace.disabled = false;
+      btnSaveSilentGrace.textContent = 'Lưu Cấu Hình';
+    }
+  });
+}
+
 async function loadShifts() {
+  loadSilentGraceSetting();
   try {
     const res = await fetch('/api/admin/shifts');
     if (!res.ok) throw new Error('Không thể tải ca làm việc');
@@ -971,8 +1016,8 @@ function renderShiftsTable(list) {
     <tr>
       <td>${s.id}</td>
       <td><strong>${s.shift_name}</strong></td>
-      <td><span class="code-badge" style="background:rgba(16,185,129,.15);color:#34d399;">${s.start_time}</span></td>
-      <td><span class="code-badge" style="background:rgba(59,130,246,.15);color:#60a5fa;">${s.end_time}</span></td>
+      <td><span class="code-badge" style="background:rgba(16,185,129,.15);color:#059669;">${s.start_time}</span></td>
+      <td><span class="code-badge" style="background:rgba(59,130,246,.15);color:#0284c7;">${s.end_time}</span></td>
       <td>${s.grace_minutes} phút</td>
       <td>${s.description || '<span class="text-muted">—</span>'}</td>
       <td>
@@ -1188,15 +1233,15 @@ function renderLeaveRequestsTable(list) {
     }
 
     const faceBadge = req.face_verified
-      ? `<div style="margin-top:3px;font-size:0.72rem;color:#34d399;font-weight:600;">✓ Xác thực FaceID (${req.face_similarity ? (req.face_similarity * 100).toFixed(1) + '%' : 'Hợp lệ'})</div>`
-      : `<div style="margin-top:3px;font-size:0.72rem;color:#fbbf24;font-weight:600;">🛡️ Quản lý đăng ký (Trường hợp đặc biệt)</div>`;
+      ? `<div style="margin-top:3px;font-size:0.72rem;color:#059669;font-weight:600;">✓ Xác thực FaceID (${req.face_similarity ? (req.face_similarity * 100).toFixed(1) + '%' : 'Hợp lệ'})</div>`
+      : `<div style="margin-top:3px;font-size:0.72rem;color:#b45309;font-weight:600;">🛡️ Quản lý đăng ký (Trường hợp đặc biệt)</div>`;
 
     const dateRange = (req.end_leave_date && req.end_leave_date !== req.leave_date)
       ? `${req.leave_date} → ${req.end_leave_date} <br/><small class="text-muted">(${req.days_count || 1} ngày)</small>`
       : `${req.leave_date} <br/><small class="text-muted">(${req.days_count || 1} ngày)</small>`;
 
     const reasonHtml = (req.reason || '<span class="text-muted">—</span>')
-      + (req.note ? `<div style="margin-top:3px;font-size:0.75rem;color:#93c5fd;">💬 ${req.note}</div>` : '');
+      + (req.note ? `<div style="margin-top:3px;font-size:0.75rem;color:#0369a1;">💬 ${req.note}</div>` : '');
 
     const reviewerInfo = req.reviewer_name
       ? `${req.reviewer_name} <br/><small class="text-muted">${req.reviewed_at || ''}</small>`
@@ -1204,7 +1249,7 @@ function renderLeaveRequestsTable(list) {
 
     const actions = req.status === 'Chờ duyệt' ? `
       <div class="action-buttons">
-        <button class="btn-sm-edit" style="background:#10b981;border-color:#10b981;color:#fff;" onclick="quickReviewLeave(${req.id}, 'approve')">Duyệt</button>
+        <button class="btn-sm-edit" style="background:#10b981;border-color:#059669;color:#fff;" onclick="quickReviewLeave(${req.id}, 'approve')">Duyệt</button>
         <button class="btn-sm-delete" onclick="quickReviewLeave(${req.id}, 'reject')">Từ Chối</button>
         <button class="btn-sm-delete" style="background:transparent;border-color:var(--border);color:var(--text-muted);" onclick="deleteLeaveRequest(${req.id})" title="Xóa đơn">Xóa</button>
       </div>
@@ -1221,7 +1266,7 @@ function renderLeaveRequestsTable(list) {
         <td><strong>${req.emp_name}</strong>${faceBadge}</td>
         <td><span style="font-weight:600;color:var(--accent);">${req.leave_type}</span></td>
         <td>${req.request_date}</td>
-        <td><strong style="color:#60a5fa;">${dateRange}</strong></td>
+        <td><strong style="color:#0284c7;">${dateRange}</strong></td>
         <td>${reasonHtml}</td>
         <td>${statusBadge}</td>
         <td>${reviewerInfo}</td>
@@ -1381,8 +1426,17 @@ if (adminLeaveForm) {
       showToast('Vui lòng nhập đầy đủ ngày nghỉ và lý do.', 'error');
       return;
     }
+    if (reason.length < 5 || reason.length > 500) {
+      showToast('Lý do nghỉ phép phải từ 5 đến 500 ký tự.', 'error');
+      return;
+    }
     if (endDate < startDate) {
       showToast('Ngày kết thúc không được nhỏ hơn ngày bắt đầu.', 'error');
+      return;
+    }
+    const leaveDiffDays = Math.round((new Date(endDate + 'T00:00:00') - new Date(startDate + 'T00:00:00')) / 86400000) + 1;
+    if (leaveDiffDays > 30) {
+      showToast('Mỗi đơn nghỉ phép tối đa 30 ngày.', 'error');
       return;
     }
 
@@ -1515,7 +1569,7 @@ async function loadAdvancedStats() {
         return `
           <tr>
             <td><strong>${d}</strong></td>
-            <td style="text-align:center;color:#10b981;font-weight:700;">${item.on_time}</td>
+            <td style="text-align:center;color:#059669;font-weight:700;">${item.on_time}</td>
             <td style="text-align:center;color:#f59e0b;font-weight:700;">${item.late}</td>
             <td style="text-align:center;color:#f97316;font-weight:700;">${item.early || 0}</td>
             <td style="text-align:center;">${item.total}</td>
@@ -1554,15 +1608,158 @@ function formatMoneyVND(val) {
   return `${Math.round(Number(val || 0)).toLocaleString('vi-VN')} đ`;
 }
 
-const adminLatePenaltyInput = document.getElementById('admin-late-penalty-input');
-const btnSaveLatePenalty    = document.getElementById('btn-save-late-penalty');
+const adminLatePenaltyInput  = document.getElementById('admin-late-penalty-input');
+const btnSaveLatePenalty     = document.getElementById('btn-save-late-penalty');
+const adminPayrollSearch     = document.getElementById('admin-payroll-search');
+const btnClearPayrollSearch  = document.getElementById('btn-clear-payroll-search');
+const employeePayslipModal   = document.getElementById('employee-payslip-modal');
+const payslipModalTitle      = document.getElementById('payslip-modal-title');
+const payslipModalBody       = document.getElementById('payslip-modal-body');
+const btnClosePayslipModal   = document.getElementById('btn-close-payslip-modal');
+const btnCancelPayslipModal  = document.getElementById('btn-cancel-payslip-modal');
+const btnPrintPayslip        = document.getElementById('btn-print-payslip');
+
+let allAdminPayroll = [];
+let currentPayrollMonth = '';
+let activePayslipRecord = null;
+let selectedHolidayDates = new Set();
+
+const adminStdDaysInput    = document.getElementById('admin-std-days-input');
+const btnSaveStdDays       = document.getElementById('btn-save-std-days');
+const btnToggleHolidayCal  = document.getElementById('btn-toggle-holiday-cal');
+const holidayCalPanel      = document.getElementById('holiday-calendar-panel');
+const holidayCalGrid       = document.getElementById('holiday-calendar-grid');
+const holidayMonthLabel    = document.getElementById('holiday-cal-month-label');
+const holidaySelectedCount = document.getElementById('holiday-selected-count');
+const btnSaveHolidays      = document.getElementById('btn-save-holidays');
+const btnClearHolidays     = document.getElementById('btn-clear-holidays');
+
+function renderHolidayCalendar(monthStr) {
+  if (!holidayCalGrid || !monthStr) return;
+  const [yStr, mStr] = monthStr.split('-');
+  const year = parseInt(yStr, 10);
+  const month = parseInt(mStr, 10);
+  if (!year || !month) return;
+
+  if (holidayMonthLabel) holidayMonthLabel.textContent = `Tháng ${mStr}/${yStr}`;
+  if (holidaySelectedCount) holidaySelectedCount.textContent = `${selectedHolidayDates.size} ngày`;
+
+  const headers = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  let html = headers.map(h =>
+    `<div style="text-align:center;font-size:.76rem;font-weight:700;color:#64748b;padding:4px 0;">${h}</div>`
+  ).join('');
+
+  const firstDayJs = new Date(year, month - 1, 1).getDay(); // 0=CN..6=T7
+  const offset = (firstDayJs + 6) % 7; // Mon=0..Sun=6
+  const daysInMonth = new Date(year, month, 0).getDate();
+
+  for (let i = 0; i < offset; i++) {
+    html += '<div></div>';
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${yStr}-${mStr}-${String(d).padStart(2, '0')}`;
+    const isSel = selectedHolidayDates.has(iso);
+    const bg = isSel ? '#0284c7' : '#ffffff';
+    const fg = isSel ? '#ffffff' : '#0f172a';
+    const border = isSel ? '#0369a1' : '#cbd5e1';
+    html += `<button type="button" data-hol-date="${iso}" style="height:34px;border-radius:6px;border:1px solid ${border};background:${bg};color:${fg};font-weight:${isSel ? '800' : '600'};font-size:.82rem;cursor:pointer;">${d}</button>`;
+  }
+  holidayCalGrid.innerHTML = html;
+
+  holidayCalGrid.querySelectorAll('button[data-hol-date]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const dt = btn.getAttribute('data-hol-date');
+      if (selectedHolidayDates.has(dt)) {
+        selectedHolidayDates.delete(dt);
+      } else {
+        selectedHolidayDates.add(dt);
+      }
+      renderHolidayCalendar(monthStr);
+    });
+  });
+}
+
+if (btnToggleHolidayCal && holidayCalPanel) {
+  btnToggleHolidayCal.addEventListener('click', () => {
+    holidayCalPanel.classList.toggle('hidden');
+    if (!holidayCalPanel.classList.contains('hidden')) {
+      renderHolidayCalendar(currentPayrollMonth || (adminPayrollMonth ? adminPayrollMonth.value : new Date().toISOString().substring(0, 7)));
+    }
+  });
+}
+
+if (btnClearHolidays) {
+  btnClearHolidays.addEventListener('click', () => {
+    selectedHolidayDates.clear();
+    renderHolidayCalendar(currentPayrollMonth);
+  });
+}
+
+if (btnSaveHolidays) {
+  btnSaveHolidays.addEventListener('click', async () => {
+    const month = currentPayrollMonth || (adminPayrollMonth ? adminPayrollMonth.value : new Date().toISOString().substring(0, 7));
+    btnSaveHolidays.disabled = true;
+    btnSaveHolidays.textContent = 'Đang lưu...';
+    try {
+      const res = await fetch('/api/admin/settings/holidays', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ month, holidays: Array.from(selectedHolidayDates).sort() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message || 'Đã lưu lịch nghỉ lễ tính lương.', 'success');
+        loadAdminPayroll();
+      } else {
+        showToast(data.error || 'Không thể lưu lịch nghỉ lễ.', 'error');
+      }
+    } catch (e) {
+      showToast('Lỗi kết nối máy chủ.', 'error');
+    } finally {
+      btnSaveHolidays.disabled = false;
+      btnSaveHolidays.textContent = 'Lưu Lịch Nghỉ Lễ';
+    }
+  });
+}
+
+if (btnSaveStdDays) {
+  btnSaveStdDays.addEventListener('click', async () => {
+    const days = parseInt(adminStdDaysInput?.value, 10);
+    if (isNaN(days) || days < 1 || days > 31) {
+      showToast('Số ngày công chuẩn phải từ 1 đến 31 ngày/tháng.', 'error');
+      return;
+    }
+    btnSaveStdDays.disabled = true;
+    btnSaveStdDays.textContent = 'Đang lưu...';
+    try {
+      const res = await fetch('/api/admin/settings/payroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ standard_work_days: days }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message || 'Đã cập nhật số ngày công chuẩn.', 'success');
+        loadAdminPayroll();
+      } else {
+        showToast(data.error || 'Không thể cập nhật công chuẩn.', 'error');
+      }
+    } catch (e) {
+      showToast('Lỗi kết nối máy chủ.', 'error');
+    } finally {
+      btnSaveStdDays.disabled = false;
+      btnSaveStdDays.textContent = 'Lưu Công Chuẩn';
+    }
+  });
+}
 
 async function loadAdminPayroll() {
   if (!adminPayrollTbody) return;
   const month = (adminPayrollMonth && adminPayrollMonth.value)
     ? adminPayrollMonth.value
     : new Date().toISOString().substring(0, 7);
-  adminPayrollTbody.innerHTML = '<tr><td colspan="11" class="td-empty">Đang tính toán bảng lương...</td></tr>';
+  currentPayrollMonth = month;
+  adminPayrollTbody.innerHTML = '<tr><td colspan="12" class="td-empty">Đang tính toán bảng lương...</td></tr>';
 
   try {
     const res = await fetch(`/api/admin/payroll?month=${encodeURIComponent(month)}`);
@@ -1571,17 +1768,69 @@ async function loadAdminPayroll() {
     if (adminLatePenaltyInput && data.late_penalty_vnd !== undefined) {
       adminLatePenaltyInput.value = data.late_penalty_vnd;
     }
-    renderAdminPayrollTable(data.payroll || [], month);
+    if (adminStdDaysInput && data.standard_work_days !== undefined) {
+      adminStdDaysInput.value = data.standard_work_days;
+    }
+    selectedHolidayDates = new Set(data.paid_holidays || []);
+    renderHolidayCalendar(month);
+    allAdminPayroll = data.payroll || [];
+    filterAndRenderAdminPayroll();
   } catch (err) {
-    adminPayrollTbody.innerHTML = `<tr><td colspan="11" class="td-empty" style="color:#f87171;">${escapeHtml(err.message)}</td></tr>`;
+    adminPayrollTbody.innerHTML = `<tr><td colspan="12" class="td-empty" style="color:#dc2626;">${escapeHtml(err.message)}</td></tr>`;
   }
+}
+
+function filterAndRenderAdminPayroll() {
+  const q = adminPayrollSearch ? adminPayrollSearch.value.trim().toLowerCase() : '';
+  if (btnClearPayrollSearch) {
+    btnClearPayrollSearch.style.display = q ? 'inline-block' : 'none';
+  }
+  const filtered = q
+    ? allAdminPayroll.filter(p =>
+        (p.emp_code || '').toLowerCase().includes(q) ||
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.department || '').toLowerCase().includes(q)
+      )
+    : allAdminPayroll;
+  renderAdminPayrollTable(filtered, currentPayrollMonth, q);
+}
+
+if (adminPayrollSearch) {
+  adminPayrollSearch.addEventListener('input', filterAndRenderAdminPayroll);
+  adminPayrollSearch.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const q = adminPayrollSearch.value.trim().toLowerCase();
+      if (!q) return;
+      const exact = allAdminPayroll.find(p => (p.emp_code || '').toLowerCase() === q);
+      if (exact) {
+        openEmployeePayslip(exact.emp_id);
+      } else {
+        const matches = allAdminPayroll.filter(p =>
+          (p.emp_code || '').toLowerCase().includes(q) ||
+          (p.name || '').toLowerCase().includes(q)
+        );
+        if (matches.length === 1) openEmployeePayslip(matches[0].emp_id);
+      }
+    }
+  });
+}
+
+if (btnClearPayrollSearch) {
+  btnClearPayrollSearch.addEventListener('click', () => {
+    if (adminPayrollSearch) {
+      adminPayrollSearch.value = '';
+      adminPayrollSearch.focus();
+    }
+    filterAndRenderAdminPayroll();
+  });
 }
 
 async function saveLatePenaltySetting() {
   if (!adminLatePenaltyInput) return;
   const amount = Number(adminLatePenaltyInput.value);
-  if (Number.isNaN(amount) || amount < 0) {
-    showToast('Số tiền phạt đi trễ phải là số >= 0.', 'error');
+  if (Number.isNaN(amount) || amount < 0 || amount > 5000000) {
+    showToast('Số tiền phạt đi trễ phải nằm trong khoảng 0 – 5.000.000 đ/lần.', 'error');
     return;
   }
   if (btnSaveLatePenalty) {
@@ -1613,9 +1862,12 @@ async function saveLatePenaltySetting() {
 
 if (btnSaveLatePenalty) btnSaveLatePenalty.addEventListener('click', saveLatePenaltySetting);
 
-function renderAdminPayrollTable(list, month) {
+function renderAdminPayrollTable(list, month, searchQuery = '') {
   if (!list || list.length === 0) {
-    adminPayrollTbody.innerHTML = `<tr><td colspan="11" class="td-empty">Chưa có dữ liệu nhân viên trong tháng ${escapeHtml(month)}.</td></tr>`;
+    const emptyMsg = searchQuery
+      ? `Không tìm thấy bảng lương phù hợp với từ khóa "${escapeHtml(searchQuery)}" trong tháng ${escapeHtml(month)}.`
+      : `Chưa có dữ liệu nhân viên trong tháng ${escapeHtml(month)}.`;
+    adminPayrollTbody.innerHTML = `<tr><td colspan="12" class="td-empty">${emptyMsg}</td></tr>`;
     return;
   }
 
@@ -1640,30 +1892,158 @@ function renderAdminPayrollTable(list, month) {
         <td><strong>${escapeHtml(p.name)}</strong><br/><small class="text-muted">${escapeHtml(p.shift_name || 'Ca Sáng')}</small></td>
         <td>${escapeHtml(p.department || '—')}</td>
         <td style="text-align:right;">${formatMoneyVND(p.base_salary)}</td>
-        <td style="text-align:center;color:#38bdf8;font-weight:700;">${p.present_days || 0} ngày</td>
+        <td style="text-align:center;color:#0284c7;font-weight:700;">${p.present_days || 0} ngày</td>
         <td style="text-align:center;">${p.completed_days || 0} ngày<br/><small class="text-muted">${p.total_work_hours || 0}h</small></td>
-        <td style="text-align:center;color:#a855f7;font-weight:600;">${p.approved_leave_days || 0} ngày</td>
+        <td style="text-align:center;color:#0891b2;font-weight:600;">${p.approved_leave_days || 0} phép${(p.holiday_days || 0) > 0 ? `<br/><small style="color:#0284c7;font-weight:700;">+${p.holiday_days} lễ</small>` : ''}</td>
         <td style="text-align:center;font-weight:700;">${p.total_paid_days || 0} / ${stdDays}</td>
-        <td style="text-align:center;color:${lateDays > 0 ? '#f59e0b' : 'var(--text-muted)'};font-weight:700;">${lateDays} lần</td>
-        <td style="text-align:right;color:${penVal > 0 ? '#f87171' : 'var(--text-muted)'};">${penVal > 0 ? '-' + formatMoneyVND(penVal) : '0 đ'}</td>
-        <td style="text-align:right;font-weight:800;color:#10b981;">${formatMoneyVND(netVal)}</td>
+        <td style="text-align:center;color:${lateDays > 0 ? '#b45309' : 'var(--text-muted)'};font-weight:700;">${lateDays} lần</td>
+        <td style="text-align:right;color:${penVal > 0 ? '#dc2626' : 'var(--text-muted)'};">${penVal > 0 ? '-' + formatMoneyVND(penVal) : '0 đ'}</td>
+        <td style="text-align:right;font-weight:800;color:#059669;">${formatMoneyVND(netVal)}</td>
+        <td style="text-align:center;">
+          <button type="button" class="btn-sm-edit" onclick="openEmployeePayslip(${p.emp_id})">Phiếu Lương</button>
+        </td>
       </tr>
     `;
   }).join('');
 
   const summaryHtml = `
-    <tr style="background:rgba(16,185,129,0.08);border-top:2px solid var(--border);font-weight:700;">
+    <tr style="background:#f0fdf4;border-top:2px solid var(--border);font-weight:700;">
       <td colspan="4" style="text-align:right;color:var(--text-secondary);">TỔNG CỘNG (${list.length} nhân viên):</td>
-      <td style="text-align:center;color:#38bdf8;">${sumPresent} ngày</td>
+      <td style="text-align:center;color:#0284c7;">${sumPresent} ngày</td>
       <td></td>
-      <td style="text-align:center;color:#a855f7;">${sumLeave} ngày</td>
+      <td style="text-align:center;color:#0891b2;">${sumLeave} ngày</td>
       <td colspan="2"></td>
-      <td style="text-align:right;color:#f87171;">${sumPenalty > 0 ? '-' + formatMoneyVND(sumPenalty) : '0 đ'}</td>
-      <td style="text-align:right;color:#34d399;font-size:1rem;">${formatMoneyVND(sumNet)}</td>
+      <td style="text-align:right;color:#dc2626;">${sumPenalty > 0 ? '-' + formatMoneyVND(sumPenalty) : '0 đ'}</td>
+      <td style="text-align:right;color:#059669;font-size:1rem;">${formatMoneyVND(sumNet)}</td>
+      <td></td>
     </tr>
   `;
 
   adminPayrollTbody.innerHTML = rowsHtml + summaryHtml;
+}
+
+function openEmployeePayslip(empId) {
+  const p = allAdminPayroll.find(item => Number(item.emp_id) === Number(empId));
+  if (!p || !employeePayslipModal || !payslipModalBody) return;
+  activePayslipRecord = p;
+
+  const stdDays = p.standard_days || 26;
+  const lateDays = p.late_days ?? p.late_count ?? 0;
+  const penaltyUnit = p.late_penalty_unit ?? Number(adminLatePenaltyInput?.value || 50000);
+  const dailyWage = p.daily_wage || Math.round((p.base_salary || 0) / stdDays);
+  const logs = p.daily_logs || [];
+
+  if (payslipModalTitle) {
+    payslipModalTitle.textContent = `💰 Phiếu Lương Tháng ${p.month || currentPayrollMonth} — ${p.emp_code} (${p.name})`;
+  }
+
+  const logsRows = logs.length
+    ? logs.map(l => `
+        <tr>
+          <td style="font-family:var(--font-mono);font-size:.82rem;">${escapeHtml(l.date || '—')}</td>
+          <td style="text-align:center;color:#059669;font-weight:600;">${escapeHtml(l.check_in || '—')}</td>
+          <td style="text-align:center;color:#0284c7;font-weight:600;">${escapeHtml(l.check_out || '—')}</td>
+          <td style="text-align:center;">${l.work_hours ? l.work_hours + 'h' : '—'}</td>
+          <td>${escapeHtml(l.status || '—')}</td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="5" class="td-empty">Chưa có bản ghi chấm công nào trong tháng này.</td></tr>';
+
+  payslipModalBody.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;padding:.85rem 1rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:1rem;">
+      <div>
+        <div style="font-size:1.05rem;font-weight:800;color:#0f172a;">${escapeHtml(p.name)} <span class="code-badge" style="margin-left:6px;">${escapeHtml(p.emp_code)}</span></div>
+        <div style="font-size:.82rem;color:#475569;margin-top:3px;">Phòng ban: <strong>${escapeHtml(p.department || '—')}</strong> • Ca làm: <strong>${escapeHtml(p.shift_name || 'Ca Sáng')}</strong></div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:.76rem;color:#64748b;text-transform:uppercase;font-weight:700;">Kỳ lương</div>
+        <div style="font-family:var(--font-mono);font-size:1rem;font-weight:800;color:#0284c7;">${escapeHtml(p.month || currentPayrollMonth)}</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.65rem;margin-bottom:1rem;">
+      <div style="padding:.75rem;border:1px solid #e2e8f0;border-radius:8px;background:#fff;">
+        <div style="font-size:.74rem;color:#64748b;font-weight:600;">Lương Cơ Bản</div>
+        <div style="font-family:var(--font-mono);font-size:1rem;font-weight:800;color:#0f172a;margin-top:3px;">${formatMoneyVND(p.base_salary)}</div>
+        <div style="font-size:.72rem;color:#64748b;margin-top:2px;">Đơn giá: ${formatMoneyVND(dailyWage)}/ngày</div>
+      </div>
+      <div style="padding:.75rem;border:1px solid #e2e8f0;border-radius:8px;background:#fff;">
+        <div style="font-size:.74rem;color:#64748b;font-weight:600;">Tổng Ngày Hưởng Lương</div>
+        <div style="font-family:var(--font-mono);font-size:1rem;font-weight:800;color:#0284c7;margin-top:3px;">${p.total_paid_days || 0} / ${stdDays} công</div>
+        <div style="font-size:.72rem;color:#64748b;margin-top:2px;">Đi làm: ${p.present_days || 0} • Phép: ${p.approved_leave_days || 0}</div>
+      </div>
+      <div style="padding:.75rem;border:1px solid #e2e8f0;border-radius:8px;background:#fff;">
+        <div style="font-size:.74rem;color:#64748b;font-weight:600;">Khấu Trừ Đi Trễ</div>
+        <div style="font-family:var(--font-mono);font-size:1rem;font-weight:800;color:#dc2626;margin-top:3px;">-${formatMoneyVND(p.late_penalty || 0)}</div>
+        <div style="font-size:.72rem;color:#b45309;margin-top:2px;">${lateDays} lần × ${formatMoneyVND(penaltyUnit)}</div>
+      </div>
+      <div style="padding:.75rem;border:1px solid #a7f3d0;border-radius:8px;background:#ecfdf5;">
+        <div style="font-size:.74rem;color:#065f46;font-weight:700;">LƯƠNG THỰC NHẬN</div>
+        <div style="font-family:var(--font-mono);font-size:1.15rem;font-weight:800;color:#059669;margin-top:3px;">${formatMoneyVND(p.net_salary || 0)}</div>
+        <div style="font-size:.72rem;color:#047857;margin-top:2px;">Tổng giờ làm: ${p.total_work_hours || 0}h</div>
+      </div>
+    </div>
+
+    <div style="font-size:.8rem;color:#334155;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:.65rem .85rem;margin-bottom:1rem;">
+      <strong>Công thức tính:</strong> (${p.present_days || 0} ngày đi làm + ${p.approved_leave_days || 0} ngày nghỉ phép duyệt) × ${formatMoneyVND(dailyWage)} − (${lateDays} lần đi trễ × ${formatMoneyVND(penaltyUnit)}) = <strong style="color:#059669;">${formatMoneyVND(p.net_salary || 0)}</strong>
+    </div>
+
+    <h4 style="margin:0 0 .5rem;font-size:.9rem;color:#0f172a;">📅 Chi Tiết Chấm Công Trong Tháng (${logs.length} ngày)</h4>
+    <div class="table-responsive" style="border:1px solid #e2e8f0;border-radius:8px;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Ngày</th>
+            <th style="text-align:center;">Giờ Vào</th>
+            <th style="text-align:center;">Giờ Ra</th>
+            <th style="text-align:center;">Số Giờ</th>
+            <th>Trạng Thái</th>
+          </tr>
+        </thead>
+        <tbody>${logsRows}</tbody>
+      </table>
+    </div>
+  `;
+
+  employeePayslipModal.classList.remove('hidden');
+}
+
+function closeEmployeePayslipModal() {
+  if (employeePayslipModal) employeePayslipModal.classList.add('hidden');
+}
+
+if (btnClosePayslipModal) btnClosePayslipModal.addEventListener('click', closeEmployeePayslipModal);
+if (btnCancelPayslipModal) btnCancelPayslipModal.addEventListener('click', closeEmployeePayslipModal);
+if (employeePayslipModal) {
+  employeePayslipModal.addEventListener('click', (e) => {
+    if (e.target === employeePayslipModal) closeEmployeePayslipModal();
+  });
+}
+
+if (btnPrintPayslip) {
+  btnPrintPayslip.addEventListener('click', () => {
+    if (!activePayslipRecord || !payslipModalBody) return;
+    const w = window.open('', '_blank', 'width=850,height=720');
+    if (!w) return;
+    w.document.write(`
+      <!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8" />
+      <title>Phiếu Lương ${escapeHtml(activePayslipRecord.emp_code)} - ${escapeHtml(activePayslipRecord.month || currentPayrollMonth)}</title>
+      <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; padding: 28px; }
+        h2 { margin: 0 0 14px; text-align: center; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { border: 1px solid #cbd5e1; padding: 7px 10px; font-size: 13px; text-align: left; }
+        th { background: #f1f5f9; }
+        .code-badge { font-weight: 700; color: #1d4ed8; }
+      </style></head><body>
+      <h2>PHIẾU LƯƠNG NHÂN VIÊN — THÁNG ${escapeHtml(activePayslipRecord.month || currentPayrollMonth)}</h2>
+      ${payslipModalBody.innerHTML}
+      </body></html>
+    `);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 250);
+  });
 }
 
 if (btnLoadAdminPayroll) btnLoadAdminPayroll.addEventListener('click', loadAdminPayroll);
@@ -1672,6 +2052,7 @@ if (adminPayrollMonth) adminPayrollMonth.addEventListener('change', loadAdminPay
 // ════════════════════════════════════════════════════════════════════════════
 // BÁO CÁO LỊCH SỬ ĐĂNG NHẬP HỆ THỐNG (LOGIN AUDIT LOGS)
 // ════════════════════════════════════════════════════════════════════════════
+const loginLogEmpFilter  = document.getElementById('login-log-emp-filter');
 const loginLogRoleFilter = document.getElementById('login-log-role-filter');
 const loginLogDateFilter = document.getElementById('login-log-date-filter');
 const btnLoadLoginLogs   = document.getElementById('btn-load-login-logs');
@@ -1681,8 +2062,10 @@ async function loadAdminLoginLogs() {
   if (!loginLogsTbody) return;
   const userType = loginLogRoleFilter ? loginLogRoleFilter.value : 'all';
   const dateVal = loginLogDateFilter ? loginLogDateFilter.value : '';
+  const empCode = loginLogEmpFilter ? loginLogEmpFilter.value.trim() : '';
   const params = new URLSearchParams({ user_type: userType, limit: '200' });
   if (dateVal) params.append('date', dateVal);
+  if (empCode) params.append('emp_code', empCode);
 
   loginLogsTbody.innerHTML = '<tr><td colspan="9" class="td-empty">Đang tải nhật ký đăng nhập...</td></tr>';
 
@@ -1692,7 +2075,7 @@ async function loadAdminLoginLogs() {
     const data = await res.json();
     renderAdminLoginLogsTable(data.logs || []);
   } catch (err) {
-    loginLogsTbody.innerHTML = `<tr><td colspan="9" class="td-empty" style="color:#f87171;">${escapeHtml(err.message)}</td></tr>`;
+    loginLogsTbody.innerHTML = `<tr><td colspan="9" class="td-empty" style="color:#dc2626;">${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -1714,8 +2097,8 @@ function renderAdminLoginLogsTable(list) {
   loginLogsTbody.innerHTML = list.map(log => {
     const isAdmin = log.user_type === 'admin';
     const roleHtml = isAdmin
-      ? '<span class="badge" style="background:rgba(168,85,247,0.18);color:#c084fc;border:1px solid rgba(168,85,247,0.35);font-weight:700;">🛡️ Quản trị viên</span>'
-      : '<span class="badge" style="background:rgba(56,189,248,0.18);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-weight:700;">👤 Nhân viên</span>';
+      ? '<span class="badge" style="background:rgba(14,165,233,0.16);color:#0284c7;border:1px solid rgba(14,165,233,0.35);font-weight:700;">🛡️ Quản trị viên</span>'
+      : '<span class="badge" style="background:rgba(56,189,248,0.18);color:#0284c7;border:1px solid rgba(56,189,248,0.35);font-weight:700;">👤 Nhân viên</span>';
 
     const isSuccess = (log.status || '').includes('Thành công');
     const statusClass = isSuccess ? 'valid' : 'danger';
@@ -1739,11 +2122,13 @@ function renderAdminLoginLogsTable(list) {
 if (btnLoadLoginLogs) btnLoadLoginLogs.addEventListener('click', loadAdminLoginLogs);
 if (loginLogRoleFilter) loginLogRoleFilter.addEventListener('change', loadAdminLoginLogs);
 if (loginLogDateFilter) loginLogDateFilter.addEventListener('change', loadAdminLoginLogs);
-
-
-// ── Overview Stats ──────────────────────────────────────────────────────────
-async function loadOverviewStats() {
-  document.getElementById('stat-total-emp').textContent = allEmployees.length;
+if (loginLogEmpFilter) {
+  loginLogEmpFilter.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      loadAdminLoginLogs();
+    }
+  });
 }
 
 // ── Khởi động ───────────────────────────────────────────────────────────────
